@@ -1,10 +1,10 @@
 
-import { ChessGame } from '../chess_game.js';
-import { Piece } from "../piece.js";
+import { ChessGame } from '../core/chess_game.js';
+import { Piece } from "../core/piece.js";
 import { Rook } from './rook.js';
 import { EmptyPiece } from './empty_piece.js';
-import { BoardPosition } from '../board_position.js';
-import { AnalysisBoard } from '../analysis_board.js';
+import { BoardPosition } from '../core/board_position.js';
+import { AnalysisBoard } from '../core/analysis_board.js';
 
 export class King extends Piece {
 

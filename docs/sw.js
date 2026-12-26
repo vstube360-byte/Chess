@@ -1,4 +1,4 @@
-const CACHE_NAME = "chess-offline-cache-v8";
+const CACHE_NAME = "chess-offline-cache-v9";
 
 const PRECACHE_ASSETS = [
     "./",
@@ -12,24 +12,17 @@ const PRECACHE_ASSETS = [
     "./ort-wasm-simd-threaded.wasm",
     "./stockfish.js",
     "./main.js",
-    "./web_chess_game.js",
-    "./chess_game.js",
-    "./ai_player.js",
-    "./maia_engine.js",
-    "./analysis_board.js",
-    "./board_builder.js",
-    "./board_element.js",
-    "./board_position.js",
-    "./chess_clock.js",
-    "./end_card.js",
-    "./move_tracker.js",
-    "./notation.js",
-    "./observer.js",
-    "./opening_book.js",
-    "./piece.js",
-    "./promotion_card.js",
-    "./sound_effects.js",
-    "./subject.js",
+    "./core/analysis_board.js",
+    "./core/board_builder.js",
+    "./core/board_position.js",
+    "./core/chess_clock.js",
+    "./core/chess_game.js",
+    "./core/fen_codec.js",
+    "./core/move_tracker.js",
+    "./core/notation.js",
+    "./core/observer.js",
+    "./core/piece.js",
+    "./core/subject.js",
     "./pieces/bishop.js",
     "./pieces/empty_piece.js",
     "./pieces/king.js",
@@ -37,6 +30,23 @@ const PRECACHE_ASSETS = [
     "./pieces/pawn.js",
     "./pieces/queen.js",
     "./pieces/rook.js",
+    "./ai/ai_player.js",
+    "./ai/bot_profiles.js",
+    "./ai/evaluation.js",
+    "./ai/maia_engine.js",
+    "./ai/maia_policy.js",
+    "./ai/opening_book.js",
+    "./ai/search_engine.js",
+    "./ui/board_element.js",
+    "./ui/dom_controls.js",
+    "./ui/end_card.js",
+    "./ui/freeform_editor.js",
+    "./ui/hud_renderer.js",
+    "./ui/promotion_card.js",
+    "./ui/sound_effects.js",
+    "./ui/storage.js",
+    "./ui/web_chess_game.js",
+    "./pwa/offline_cache.js",
     "./assets/bishop_b.png",
     "./assets/bishop_w.png",
     "./assets/king_b.png",
@@ -63,7 +73,6 @@ self.addEventListener("install", (event) => {
     self.skipWaiting();
     event.waitUntil(
         caches.open(CACHE_NAME).then(async (cache) => {
-            // Cache core shell and models resiliently so a single failure doesn't block installation
             await Promise.allSettled(
                 PRECACHE_ASSETS.map(async (url) => {
                     try {
@@ -105,7 +114,6 @@ self.addEventListener("fetch", (event) => {
         caches.open(CACHE_NAME).then(async (cache) => {
             const cachedResponse = await cache.match(req, { ignoreSearch: true });
             if (cachedResponse) {
-                // For large binary files (.onnx, .wasm, .png, stockfish.js), return cached immediately without re-fetching
                 const url = req.url;
                 if (
                     url.endsWith(".onnx") ||
@@ -118,7 +126,6 @@ self.addEventListener("fetch", (event) => {
                     return cachedResponse;
                 }
 
-                // Stale-while-revalidate for lightweight app shell files
                 fetch(req).then((networkResponse) => {
                     if (networkResponse && networkResponse.ok) {
                         cache.put(req, networkResponse.clone());

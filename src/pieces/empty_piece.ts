@@ -1,7 +1,7 @@
 
 
-import { ChessGame } from '../chess_game.js';
-import { Piece } from "../piece.js";
+import { ChessGame } from '../core/chess_game.js';
+import { Piece } from "../core/piece.js";
 
 export class EmptyPiece extends Piece {
 

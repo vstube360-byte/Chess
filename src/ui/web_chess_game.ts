@@ -1,0 +1,789 @@
+import { ChessGame, GameSnapshot } from "../core/chess_game.js";
+import { BoardPosition } from "../core/board_position.js";
+import { Piece } from "../core/piece.js";
+import { ChessClock } from "../core/chess_clock.js";
+import { AIPlayer } from "../ai/ai_player.js";
+import { BoardElement } from "./board_element.js";
+import { EndCard } from "./end_card.js";
+import { PromotionCard } from "./promotion_card.js";
+import { SoundManager } from "./sound_effects.js";
+import {
+    GameMode,
+    MoveQuality,
+    MoveQualityRecord,
+    loadSavedTheme,
+    saveTheme,
+    loadAutoSave,
+    saveAutoSave,
+    clearAutoSave
+} from "./storage.js";
+import {
+    renderClockDisplay,
+    renderClockVisibility,
+    renderModePanels,
+    renderEvaluationBar,
+    renderOpeningBanner,
+    renderPlayerLabels,
+    renderCapturedAndMaterial,
+    renderNotationList,
+    renderUndoRedoButtons,
+    renderStatusBar,
+    copyMoveHistoryAsPGN
+} from "./hud_renderer.js";
+import { FreeformEditor, EditorTool } from "./freeform_editor.js";
+import { bindDOMControls } from "./dom_controls.js";
+
+export { MoveQuality, MoveQualityRecord };
+
+export class WebChessGame {
+    public boardContainer: HTMLElement;
+    public secondaryBoardContainer: HTMLElement | null = null;
+    public game: ChessGame;
+    public boardElement: BoardElement;
+    public secondBoardElement: BoardElement | null = null;
+    public soundManager: SoundManager;
+    public clock: ChessClock;
+    public freeformEditor: FreeformEditor;
+
+    public gameMode: GameMode = "pass_and_play";
+    public aiDifficulty = "bot_1600";
+    public autoFlip = false;
+    public dualBoardMode = false;
+    public aiThinking = false;
+
+    public undoStack: GameSnapshot[] = [];
+    public redoStack: GameSnapshot[] = [];
+
+    public lastEvalScore = 0;
+    public moveQualities: MoveQualityRecord[] = [];
+
+    public currentTheme = "wood";
+    public viewingPly: number | null = null;
+    public endCardDismissed = false;
+    public aiTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    public aiGenerationId = 0;
+    public pendingPromotionPrevEval: number | undefined = undefined;
+    public themeAnimTimeout: ReturnType<typeof setTimeout> | null = null;
+
+    constructor(boardContainer: HTMLElement) {
+        this.boardContainer = boardContainer;
+        this.soundManager = new SoundManager();
+        this.clock = new ChessClock(600);
+        this.game = new ChessGame();
+        this.freeformEditor = new FreeformEditor(this);
+
+        this.boardElement = new BoardElement(this, this.boardContainer, this.game);
+        this.secondaryBoardContainer = document.getElementById("board-container-secondary");
+        this.secondBoardElement = this.secondaryBoardContainer
+            ? new BoardElement(this, this.secondaryBoardContainer, this.game)
+            : null;
+        if (this.secondBoardElement) {
+            this.secondBoardElement.setFlipped(true);
+        }
+
+        this.setTheme(loadSavedTheme(), false);
+        this.setupClockHandlers();
+        bindDOMControls(this);
+
+        if (!this.tryRestoreAutoSavedGame()) {
+            this.refresh();
+        }
+    }
+
+    // Backwards-compatible accessors for BoardElement
+    public get editorTool(): EditorTool {
+        return this.freeformEditor.tool;
+    }
+    public get editorPalettePiece(): { name: string; colour: string } | null {
+        return this.freeformEditor.palettePiece;
+    }
+    public get editorSelectedSquare(): BoardPosition | null {
+        return this.freeformEditor.selectedSquare;
+    }
+    public set editorSelectedSquare(pos: BoardPosition | null) {
+        this.freeformEditor.selectedSquare = pos;
+    }
+
+    public setTheme(theme: string, animate = true): void {
+        this.currentTheme = theme;
+        saveTheme(theme);
+        document.body.setAttribute("data-theme", theme);
+
+        if (animate) {
+            if (this.themeAnimTimeout) clearTimeout(this.themeAnimTimeout);
+            this.boardContainer.classList.add("theme-transitioning");
+            this.secondaryBoardContainer?.classList.add("theme-transitioning");
+            this.themeAnimTimeout = setTimeout(() => {
+                this.boardContainer.classList.remove("theme-transitioning");
+                this.secondaryBoardContainer?.classList.remove("theme-transitioning");
+            }, 680);
+        }
+
+        this.boardContainer.setAttribute("data-theme", theme);
+        this.secondaryBoardContainer?.setAttribute("data-theme", theme);
+
+        const selectTheme = document.getElementById("select-theme") as HTMLSelectElement | null;
+        if (selectTheme) selectTheme.value = theme;
+
+        document.querySelectorAll(".theme-swatch").forEach((btn) => {
+            btn.classList.toggle("active", btn.getAttribute("data-theme") === theme);
+        });
+    }
+
+    public setDualBoardMode(enabled: boolean): void {
+        this.dualBoardMode = Boolean(enabled);
+        document.querySelector(".app-container")?.classList.toggle("dual-board-active", this.dualBoardMode);
+        document.getElementById("btn-dual-board")?.classList.toggle("active-btn", this.dualBoardMode);
+
+        const secondaryCol = document.getElementById("secondary-board-column");
+        if (secondaryCol) secondaryCol.style.display = this.dualBoardMode ? "flex" : "none";
+
+        const primaryBadge = document.getElementById("pov-badge-primary");
+        if (primaryBadge) primaryBadge.style.display = this.dualBoardMode ? "flex" : "none";
+
+        if (this.dualBoardMode) {
+            this.boardElement.setFlipped(false);
+            this.secondBoardElement?.setFlipped(true);
+        }
+        this.refresh();
+    }
+
+    private tryRestoreAutoSavedGame(): boolean {
+        const payload = loadAutoSave();
+        if (!payload) return false;
+
+        const snapshot = payload.snapshot || (payload as unknown as GameSnapshot);
+        if (!snapshot?.board || !snapshot.moveHistory?.length || snapshot.state !== "ongoing") {
+            return false;
+        }
+
+        this.game.restoreSnapshot(snapshot);
+
+        if (payload.gameMode) {
+            this.gameMode = payload.gameMode;
+            const selectMode = document.getElementById("select-mode") as HTMLSelectElement | null;
+            if (selectMode) selectMode.value = this.gameMode;
+            const rowDifficulty = document.getElementById("row-difficulty");
+            if (rowDifficulty) rowDifficulty.style.display = this.gameMode.startsWith("vs_bot") ? "flex" : "none";
+        }
+
+        if (payload.aiDifficulty) {
+            this.aiDifficulty = payload.aiDifficulty;
+            const selectDiff = document.getElementById("select-difficulty") as HTMLSelectElement | null;
+            if (selectDiff) selectDiff.value = this.aiDifficulty;
+        }
+
+        if (payload.initialSeconds !== undefined) {
+            this.clock.setTime(payload.initialSeconds);
+            const selectTime = document.getElementById("select-time") as HTMLSelectElement | null;
+            if (selectTime) {
+                selectTime.value = [180, 300, 600, 900, 0].includes(payload.initialSeconds)
+                    ? payload.initialSeconds.toString()
+                    : "custom";
+            }
+        }
+
+        if (snapshot.whiteTime !== undefined && snapshot.blackTime !== undefined) {
+            this.clock.whiteTime = snapshot.whiteTime;
+            this.clock.blackTime = snapshot.blackTime;
+        }
+
+        if (Array.isArray(payload.undoStack)) this.undoStack = payload.undoStack;
+        if (Array.isArray(payload.redoStack)) this.redoStack = payload.redoStack;
+        if (Array.isArray(payload.moveQualities)) this.moveQualities = payload.moveQualities;
+
+        if (typeof payload.autoFlip === "boolean") {
+            this.autoFlip = payload.autoFlip;
+            document.getElementById("btn-autoflip")?.classList.toggle("active-btn", this.autoFlip);
+        }
+        if (typeof payload.tableMode === "boolean") {
+            this.boardElement.setTableMode(payload.tableMode);
+            this.secondBoardElement?.setTableMode(payload.tableMode);
+            document.getElementById("btn-table-mode")?.classList.toggle("active-btn", payload.tableMode);
+        }
+        if (typeof payload.isFlipped === "boolean") {
+            this.boardElement.setFlipped(payload.isFlipped);
+            this.secondBoardElement?.setFlipped(!payload.isFlipped);
+        }
+        if (typeof payload.dualBoardMode === "boolean") {
+            this.setDualBoardMode(payload.dualBoardMode);
+        }
+
+        this.viewingPly = null;
+        this.endCardDismissed = false;
+        this.updateClockVisibility();
+        this.updateUndoRedoButtons();
+        this.refresh();
+
+        if (this.isAITurn()) {
+            this.triggerAIMove();
+        }
+        return true;
+    }
+
+    public persistAutoSave(): void {
+        if (this.game.state === "ongoing" && this.game.moveHistory.length > 0) {
+            const snapshot = this.game.createSnapshot(this.clock.whiteTime, this.clock.blackTime, this.lastEvalScore);
+            saveAutoSave({
+                snapshot,
+                undoStack: this.undoStack,
+                redoStack: this.redoStack,
+                moveQualities: this.moveQualities,
+                gameMode: this.gameMode,
+                aiDifficulty: this.aiDifficulty,
+                initialSeconds: this.clock.initialTime,
+                isFlipped: this.boardElement.isFlipped,
+                tableMode: this.boardElement.tableMode,
+                autoFlip: this.autoFlip,
+                dualBoardMode: this.dualBoardMode
+            });
+        } else {
+            clearAutoSave();
+        }
+    }
+
+    private setupClockHandlers(): void {
+        this.clock.onTick = (whiteTime, blackTime, activePlayer) => {
+            renderClockDisplay(whiteTime, blackTime, activePlayer, this.boardElement.isFlipped, this.clock.isRunning);
+        };
+        this.clock.onTimeOut = () => {
+            this.game.state = "timeout";
+            this.soundManager.playGameEnd();
+            this.showEndCard();
+            this.persistAutoSave();
+        };
+        this.clock.onLowTime = () => {
+            this.soundManager.playLowTime();
+        };
+    }
+
+    public syncModePanels(): void {
+        renderModePanels(this.gameMode);
+    }
+
+    public updateClockVisibility(): void {
+        renderClockVisibility(this.gameMode);
+    }
+
+    public enterFreeformMode(): void {
+        this.freeformEditor.enterMode();
+    }
+
+    public handleEditorSelection(position: BoardPosition): void {
+        this.freeformEditor.handleSelection(position);
+    }
+
+    public handleEditorDragDrop(fromPos: BoardPosition, toPos: BoardPosition): void {
+        this.freeformEditor.handleDragDrop(fromPos, toPos);
+    }
+
+    public handleEditorErase(pos: BoardPosition): void {
+        this.freeformEditor.handleErase(pos);
+    }
+
+    public placeEditorPiece(position: BoardPosition, name: string, colour: string): void {
+        this.freeformEditor.placePiece(position, name, colour);
+    }
+
+    public setEditorTool(tool: EditorTool, palettePiece: { name: string; colour: string } | null = null): void {
+        this.freeformEditor.setTool(tool, palettePiece);
+    }
+
+    public isAITurn(): boolean {
+        if (this.gameMode === "freeform") return false;
+        if (this.game.state !== "ongoing" || this.aiThinking) return true;
+        const turn = this.game.getTurnPlayer();
+        return (this.gameMode === "vs_bot_white" && turn === "b") ||
+               (this.gameMode === "vs_bot_black" && turn === "w");
+    }
+
+    public cancelPendingAI(): void {
+        if (this.aiTimeoutId) {
+            clearTimeout(this.aiTimeoutId);
+            this.aiTimeoutId = null;
+        }
+        this.aiGenerationId += 1;
+        this.aiThinking = false;
+    }
+
+    public newGame(): void {
+        this.cancelPendingAI();
+        this.game = new ChessGame();
+        this.boardElement.game = this.game;
+        if (this.secondBoardElement) this.secondBoardElement.game = this.game;
+
+        this.undoStack = [];
+        this.redoStack = [];
+        this.moveQualities = [];
+        this.lastEvalScore = 0;
+        this.viewingPly = null;
+        this.endCardDismissed = false;
+        this.freeformEditor.selectedSquare = null;
+        clearAutoSave();
+
+        this.syncModePanels();
+        this.updateClockVisibility();
+
+        if (this.gameMode === "freeform") {
+            this.enterFreeformMode();
+            return;
+        }
+
+        if (this.gameMode.startsWith("vs_bot")) {
+            this.clock.pause();
+            this.clock.setTime(0);
+        } else {
+            const selectTime = document.getElementById("select-time") as HTMLSelectElement | null;
+            if (selectTime && selectTime.value !== "custom") {
+                this.clock.setTime(parseInt(selectTime.value, 10));
+            }
+        }
+
+        this.boardElement.isFlipped = !this.dualBoardMode && this.gameMode === "vs_bot_black";
+        this.boardElement.rebuildBoard();
+        if (this.secondBoardElement) {
+            this.secondBoardElement.isFlipped = !this.boardElement.isFlipped;
+            this.secondBoardElement.rebuildBoard();
+        }
+        this.updatePlayerLabels();
+        this.updateUndoRedoButtons();
+        this.refresh();
+
+        if (this.gameMode === "vs_bot_black") {
+            this.triggerAIMove();
+        }
+    }
+
+    public pushUndoSnapshot(): void {
+        const snapshot = this.game.createSnapshot(this.clock.whiteTime, this.clock.blackTime, this.lastEvalScore);
+        this.undoStack.push(snapshot);
+        if (this.undoStack.length > 500) this.undoStack.shift();
+        this.redoStack = [];
+        this.viewingPly = null;
+        this.updateUndoRedoButtons();
+    }
+
+    public isViewingHistory(): boolean {
+        return this.viewingPly !== null;
+    }
+
+    public getTotalPlies(): number {
+        return this.game.moveHistory.length;
+    }
+
+    public getActivePly(): number {
+        return this.viewingPly !== null ? this.viewingPly : this.getTotalPlies();
+    }
+
+    public getPreviewSnapshot(): GameSnapshot | null {
+        if (this.viewingPly === null) return null;
+        return this.undoStack[this.viewingPly] || null;
+    }
+
+    public scrubToPly(targetPly: number): void {
+        const total = this.getTotalPlies();
+        if (total === 0) return;
+
+        const clamped = Math.max(0, Math.min(total, targetPly));
+        if (clamped === this.getActivePly()) return;
+
+        this.viewingPly = clamped >= total ? null : clamped;
+        if (this.isGameOver()) this.endCardDismissed = true;
+        this.soundManager.playMove();
+        this.refresh();
+    }
+
+    public undo(): void {
+        if (this.undoStack.length === 0) return;
+        this.cancelPendingAI();
+        this.viewingPly = null;
+        this.endCardDismissed = false;
+
+        this.redoStack.push(this.game.createSnapshot(this.clock.whiteTime, this.clock.blackTime, this.lastEvalScore));
+
+        let targetSnapshot = this.undoStack.pop()!;
+        if (this.gameMode.startsWith("vs_bot") && this.undoStack.length > 0 && !this.isAITurn()) {
+            this.redoStack.push(targetSnapshot);
+            targetSnapshot = this.undoStack.pop()!;
+        }
+
+        this.restoreFromSnapshot(targetSnapshot);
+        this.moveQualities = this.moveQualities.slice(0, this.game.moveHistory.length);
+        this.updateUndoRedoButtons();
+        this.refresh();
+        this.persistAutoSave();
+    }
+
+    public redo(): void {
+        if (this.redoStack.length === 0) return;
+        this.cancelPendingAI();
+        this.viewingPly = null;
+        this.endCardDismissed = false;
+
+        this.undoStack.push(this.game.createSnapshot(this.clock.whiteTime, this.clock.blackTime, this.lastEvalScore));
+
+        let targetSnapshot = this.redoStack.pop()!;
+        if (this.gameMode.startsWith("vs_bot") && this.redoStack.length > 0) {
+            this.undoStack.push(targetSnapshot);
+            targetSnapshot = this.redoStack.pop()!;
+        }
+
+        this.restoreFromSnapshot(targetSnapshot);
+        this.updateUndoRedoButtons();
+        this.refresh();
+        this.persistAutoSave();
+    }
+
+    private restoreFromSnapshot(snapshot: GameSnapshot): void {
+        this.game.restoreSnapshot(snapshot);
+        if (snapshot.whiteTime !== undefined && snapshot.blackTime !== undefined) {
+            this.clock.whiteTime = snapshot.whiteTime;
+            this.clock.blackTime = snapshot.blackTime;
+        }
+        if (this.gameMode === "pass_and_play" && this.autoFlip && !this.dualBoardMode) {
+            this.boardElement.setFlipped(this.game.getTurnPlayer() === "b");
+        }
+    }
+
+    public updateUndoRedoButtons(): void {
+        renderUndoRedoButtons(
+            this.undoStack.length > 0,
+            this.redoStack.length > 0,
+            this.getActivePly(),
+            this.getTotalPlies()
+        );
+    }
+
+    public async showHint(): Promise<void> {
+        if (this.game.state !== "ongoing" || this.aiThinking) return;
+
+        const bestMove = await AIPlayer.findBestMoveAsync(this.game, this.game.getTurnPlayer(), this.aiDifficulty, true);
+        if (!bestMove) return;
+
+        this.boardElement.showHint(bestMove.piece, bestMove.destination);
+        if (this.secondBoardElement && this.dualBoardMode) {
+            this.secondBoardElement.showHint(bestMove.piece, bestMove.destination);
+        }
+        const statusEl = document.getElementById("status-bar");
+        if (statusEl) {
+            const fromSq = `${String.fromCharCode(97 + bestMove.piece.j)}${8 - bestMove.piece.i}`;
+            const toSq = `${String.fromCharCode(97 + bestMove.destination.j)}${8 - bestMove.destination.i}`;
+            statusEl.innerText = `Best move: ${bestMove.piece.name.toUpperCase()} from ${fromSq} to ${toSq}`;
+        }
+    }
+
+    public isGameOver(): boolean {
+        return [
+            "checkmate", "stalemate", "timeout", "resigned",
+            "draw_insufficient", "draw_repetition", "draw_fivefold",
+            "draw_50move", "draw_75move", "draw_agreement"
+        ].includes(this.game.state);
+    }
+
+    public offerDraw(): void {
+        if (this.game.state !== "ongoing" || this.aiThinking) return;
+
+        if (this.gameMode === "pass_and_play") {
+            const currentTurn = this.game.getTurnPlayer();
+            const offeringPlayer = currentTurn === "w" ? "White" : "Black";
+            const otherPlayer = currentTurn === "w" ? "Black" : "White";
+            const textEl = document.getElementById("draw-offer-text");
+            if (textEl) textEl.innerText = `${offeringPlayer} offers a draw. Does ${otherPlayer} accept?`;
+            const modal = document.getElementById("modal-draw-offer");
+            if (modal) modal.style.display = "flex";
+            return;
+        }
+
+        const evalScore = AIPlayer.evaluateBoard(this.game.boardState);
+        const botColour = this.gameMode === "vs_bot_white" ? "b" : "w";
+        const botAdvantage = botColour === "w" ? evalScore : -evalScore;
+
+        if (botAdvantage <= 80) {
+            this.acceptDraw();
+        } else {
+            const statusEl = document.getElementById("status-bar");
+            if (statusEl) {
+                statusEl.innerText = "Computer declines the draw offer! Game continues.";
+                statusEl.className = "status-bar check";
+                setTimeout(() => this.updateStatusBar(), 2500);
+            }
+        }
+    }
+
+    public acceptDraw(): void {
+        this.game.state = "draw_agreement";
+        this.clock.pause();
+        this.soundManager.playGameEnd();
+        this.refresh();
+        this.showEndCard();
+        this.persistAutoSave();
+    }
+
+    public declineDraw(): void {
+        const statusEl = document.getElementById("status-bar");
+        if (statusEl) {
+            statusEl.innerText = "Draw offer declined. Game continues!";
+            statusEl.className = "status-bar";
+            setTimeout(() => this.updateStatusBar(), 2000);
+        }
+    }
+
+    public resignGame(): void {
+        if (this.game.state !== "ongoing") return;
+
+        const turn = this.game.getTurnPlayer();
+        const winner = turn === "w" ? "Black" : "White";
+        this.game.state = "resigned";
+        this.clock.pause();
+        this.soundManager.playGameEnd();
+
+        const statusEl = document.getElementById("status-bar");
+        if (statusEl) {
+            statusEl.innerText = `${turn === "w" ? "White" : "Black"} resigned. ${winner} wins!`;
+            statusEl.className = "status-bar checkmate";
+        }
+
+        this.showEndCard();
+        this.persistAutoSave();
+    }
+
+    public processSelection(position: BoardPosition): void {
+        if (this.gameMode === "freeform") {
+            this.handleEditorSelection(position);
+            return;
+        }
+        if (this.isAITurn() || this.game.state === "promotion") return;
+        if (this.isViewingHistory()) {
+            this.scrubToPly(this.getTotalPlies());
+            return;
+        }
+
+        const moveCountBefore = this.game.moveHistory.length;
+        const prevEval = AIPlayer.evaluateBoard(this.game.boardState);
+
+        if (this.game.moveTracker.active) {
+            const activePiece = this.game.moveTracker.activePiece;
+            if (activePiece.possibleMoves.some(m => m.i === position.i && m.j === position.j)) {
+                this.pushUndoSnapshot();
+            }
+        }
+
+        const piece: Piece = this.game.submitSelection(position);
+        const moveMade = this.game.moveHistory.length > moveCountBefore;
+
+        if (moveMade) {
+            this.endCardDismissed = false;
+            if (this.game.state === "promotion") {
+                this.pendingPromotionPrevEval = prevEval;
+                this.clock.pause();
+                this.refresh();
+                return;
+            }
+            this.afterCompletedMove(prevEval, false);
+        }
+
+        this.refresh();
+
+        if (this.game.moveTracker.active) {
+            this.boardElement.highlightActivePiece(piece);
+            if (this.secondBoardElement && this.dualBoardMode) {
+                this.secondBoardElement.highlightActivePiece(piece);
+            }
+        }
+
+        if (moveMade) this.triggerAIMove();
+    }
+
+    private afterCompletedMove(prevEval: number, skipSound: boolean): void {
+        this.evaluateLatestMoveQuality(prevEval);
+        if (!this.gameMode.startsWith("vs_bot") && this.game.state === "ongoing") {
+            this.clock.start();
+            this.clock.switchTurn(this.game.getTurnPlayer());
+        }
+        if (!skipSound) this.playMoveSound();
+
+        if (this.gameMode === "pass_and_play" && this.autoFlip && !this.dualBoardMode && this.game.state === "ongoing") {
+            const shouldFlip = this.game.getTurnPlayer() === "b";
+            if (this.boardElement.isFlipped !== shouldFlip) {
+                this.boardElement.setFlipped(shouldFlip);
+            }
+        }
+        this.persistAutoSave();
+    }
+
+    private evaluateLatestMoveQuality(evalBefore: number): void {
+        const evalAfter = AIPlayer.evaluateBoard(this.game.boardState);
+        const lastMoveStr = this.game.moveHistory[this.game.moveHistory.length - 1];
+        const turnWhoMoved = this.game.turncount % 2 === 1 ? "w" : "b";
+        const delta = turnWhoMoved === "w" ? evalBefore - evalAfter : evalAfter - evalBefore;
+
+        let quality: MoveQuality = "best";
+        if (delta <= 25) quality = "best";
+        else if (delta <= 80) quality = "good";
+        else if (delta <= 180) quality = "inaccuracy";
+        else if (delta <= 350) quality = "mistake";
+        else quality = "blunder";
+
+        this.moveQualities.push({ move: lastMoveStr, quality });
+        this.lastEvalScore = evalAfter;
+    }
+
+    private playMoveSound(): void {
+        if (this.isGameOver()) {
+            this.soundManager.playGameEnd();
+            return;
+        }
+        const latestMove = this.game.lastMoves?.[0] ?? null;
+        const king = this.game.getKingOfColour(this.game.getTurnPlayer());
+
+        if (king.threatened) this.soundManager.playCheck();
+        else if (latestMove && latestMove.piece.name === "king" && Math.abs(latestMove.from.j - latestMove.to.j) === 2) {
+            this.soundManager.playCastle();
+        } else if (latestMove?.captured) this.soundManager.playCapture();
+        else this.soundManager.playMove();
+    }
+
+    public triggerAIMove(): void {
+        if (this.game.state !== "ongoing" || !this.isAITurn()) return;
+
+        this.aiThinking = true;
+        this.updateStatusBar();
+
+        const profile = AIPlayer.getProfile(this.aiDifficulty);
+        const minD = profile.minDelay || 800;
+        const maxD = profile.maxDelay || 1500;
+        const delay = Math.floor(Math.random() * (maxD - minD + 1)) + minD;
+        const genId = this.aiGenerationId;
+
+        this.aiTimeoutId = setTimeout(() => {
+            this.aiTimeoutId = null;
+            this.executeAIMove(genId);
+        }, delay);
+    }
+
+    private async executeAIMove(genId: number): Promise<void> {
+        if (this.game.state !== "ongoing" || genId !== this.aiGenerationId) {
+            this.aiThinking = false;
+            return;
+        }
+
+        const prevEval = AIPlayer.evaluateBoard(this.game.boardState);
+        const bestMove = await AIPlayer.findBestMoveAsync(this.game, this.game.getTurnPlayer(), this.aiDifficulty);
+
+        if (this.game.state !== "ongoing" || genId !== this.aiGenerationId) {
+            this.aiThinking = false;
+            return;
+        }
+
+        if (bestMove) {
+            this.pushUndoSnapshot();
+            this.endCardDismissed = false;
+            this.game.makeMove(bestMove.piece, bestMove.destination);
+
+            if ((this.game.state as string) === "promotion") {
+                const promoMap: Record<string, string> = { q: "Queen", r: "Rook", b: "Bishop", n: "Knight" };
+                const promoChar = bestMove.uci && bestMove.uci.length === 5 ? bestMove.uci[4] : "q";
+                this.game.submitPromotionChoice(promoMap[promoChar] || "Queen");
+                this.soundManager.playPromote();
+            }
+
+            this.afterCompletedMove(prevEval, false);
+        }
+
+        this.aiThinking = false;
+        this.refresh();
+    }
+
+    public onPromotionChoiceSubmitted(): void {
+        const prevEval = this.pendingPromotionPrevEval ?? this.lastEvalScore;
+        this.pendingPromotionPrevEval = undefined;
+        this.soundManager.playPromote();
+        this.afterCompletedMove(prevEval, true);
+        this.refresh();
+        this.triggerAIMove();
+    }
+
+    public refresh(): void {
+        const previewSnap = this.getPreviewSnapshot();
+        this.boardElement.repaint(previewSnap);
+
+        if (this.secondBoardElement && this.dualBoardMode) {
+            if (this.secondBoardElement.game !== this.game) this.secondBoardElement.game = this.game;
+            if (this.secondBoardElement.isFlipped === this.boardElement.isFlipped) {
+                this.secondBoardElement.setFlipped(!this.boardElement.isFlipped);
+            } else {
+                this.secondBoardElement.repaint(previewSnap);
+            }
+        }
+
+        this.updatePlayerLabels();
+        renderCapturedAndMaterial(this.game, this.boardElement.isFlipped, previewSnap);
+        renderNotationList(this.game.moveHistory, this.moveQualities, this.getActivePly(), (ply) => this.scrubToPly(ply));
+        const evalScore = renderEvaluationBar(this.game, previewSnap);
+        if (evalScore !== null && !previewSnap) this.lastEvalScore = evalScore;
+        renderOpeningBanner(this.game.moveHistory, this.getActivePly());
+        this.updateStatusBar();
+        this.updateUndoRedoButtons();
+
+        if (this.gameMode === "freeform") {
+            if (this.freeformEditor.selectedSquare) {
+                const { i, j } = this.freeformEditor.selectedSquare;
+                this.boardElement.grid[i]?.[j]?.classList.add("highlighted");
+                if (this.secondBoardElement && this.dualBoardMode) {
+                    this.secondBoardElement.grid[i]?.[j]?.classList.add("highlighted");
+                }
+            }
+            this.boardContainer.querySelector(".end-card")?.remove();
+            return;
+        }
+
+        if (this.isViewingHistory()) {
+            this.boardContainer.querySelector(".end-card")?.remove();
+            return;
+        }
+
+        if (this.isGameOver()) {
+            this.clock.pause();
+            if (!this.endCardDismissed) this.showEndCard();
+        } else if (this.game.state === "promotion") {
+            this.clock.pause();
+            this.askPromotionOption();
+        } else {
+            this.boardContainer.querySelector(".end-card")?.remove();
+        }
+    }
+
+    public updatePlayerLabels(): void {
+        renderPlayerLabels(this.game, this.gameMode, this.aiDifficulty, this.boardElement.isFlipped);
+    }
+
+    public updateStatusBar(): void {
+        renderStatusBar({
+            game: this.game,
+            gameMode: this.gameMode,
+            aiDifficulty: this.aiDifficulty,
+            aiThinking: this.aiThinking,
+            isViewingHistory: this.isViewingHistory(),
+            activePly: this.getActivePly(),
+            totalPlies: this.getTotalPlies(),
+            editorTool: this.freeformEditor.tool,
+            editorPalettePiece: this.freeformEditor.palettePiece,
+            hasEditorSelection: this.freeformEditor.selectedSquare !== null
+        });
+    }
+
+    public copyPGN(): void {
+        copyMoveHistoryAsPGN(this.game.moveHistory);
+    }
+
+    public askPromotionOption(): void {
+        const promotionCard = new PromotionCard(this, this.game);
+        this.boardContainer.appendChild(promotionCard.element);
+    }
+
+    public showEndCard(): void {
+        this.boardContainer.querySelector(".end-card")?.remove();
+        const endCard = new EndCard(this, this.game);
+        this.boardContainer.appendChild(endCard.element);
+    }
+}

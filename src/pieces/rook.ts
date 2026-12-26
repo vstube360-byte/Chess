@@ -1,7 +1,7 @@
 
-import { ChessGame } from '../chess_game.js';
-import { Piece } from "../piece.js";
-import { BoardPosition } from '../board_position.js';
+import { ChessGame } from '../core/chess_game.js';
+import { Piece } from "../core/piece.js";
+import { BoardPosition } from '../core/board_position.js';
 
 export class Rook extends Piece {
 
