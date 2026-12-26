@@ -1,6 +1,6 @@
 import { maiaEngine, CACHE_NAME } from "../ai/maia_engine.js";
 
-const OFFLINE_FLAG_KEY = "chess_offline_complete_v9";
+const OFFLINE_FLAG_KEY = "chess_offline_complete_v10";
 
 export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./index.html", label: "App Shell" },
@@ -19,6 +19,7 @@ export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./core/notation.js", label: "Algebraic Notation" },
     { url: "./core/observer.js", label: "Observer Module" },
     { url: "./core/piece.js", label: "Piece Base" },
+    { url: "./core/puzzles.js", label: "Puzzles & Presets" },
     { url: "./core/subject.js", label: "Subject Module" },
     { url: "./pieces/bishop.js", label: "Bishop Logic" },
     { url: "./pieces/empty_piece.js", label: "Empty Square Logic" },
@@ -39,7 +40,9 @@ export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./ui/end_card.js", label: "Game End Dialog" },
     { url: "./ui/freeform_editor.js", label: "Freeform Editor" },
     { url: "./ui/hud_renderer.js", label: "HUD Renderer" },
+    { url: "./ui/modals_panel.js", label: "Modals Manager" },
     { url: "./ui/promotion_card.js", label: "Promotion Dialog" },
+    { url: "./ui/puzzle_mode.js", label: "Puzzle Mode" },
     { url: "./ui/sound_effects.js", label: "Sound Synthesizer" },
     { url: "./ui/storage.js", label: "Local Storage" },
     { url: "./ui/web_chess_game.js", label: "Game Controller" },

@@ -1,5 +1,6 @@
 import { WebChessGame } from "./web_chess_game.js";
 import { ChessGame } from "../core/chess_game.js";
+import { computeAccuracyStats, buildFullPGN } from "./hud_renderer.js";
 
 export interface EndCardDetails {
     title: string;
@@ -134,13 +135,18 @@ export class EndCard {
         desc.innerText = details.description;
         card.appendChild(desc);
 
-        // Stats summary
+        // Stats summary + accuracy breakdown
         const totalMoves = Math.ceil(this.game.turncount / 2);
+        const accuracy = computeAccuracyStats(this.parent.moveQualities);
         const statsEl = document.createElement("div");
         statsEl.classList.add("end-card-stats");
+        const accHtml = accuracy.whiteAccuracy !== null || accuracy.blackAccuracy !== null
+            ? `<span class="stat-pill">W ${accuracy.whiteAccuracy ?? "-"}% · B ${accuracy.blackAccuracy ?? "-"}%</span>`
+            : "";
         statsEl.innerHTML = `
             <span class="stat-pill">${totalMoves} ${totalMoves === 1 ? 'Move' : 'Moves'}</span>
             <span class="stat-pill">${details.isDraw ? '1/2 - 1/2' : 'Final'}</span>
+            ${accHtml}
         `;
         card.appendChild(statsEl);
 
@@ -165,6 +171,33 @@ export class EndCard {
         actions.appendChild(playAgainBtn);
 
         card.appendChild(actions);
+
+        const exportRow = document.createElement("div");
+        exportRow.classList.add("end-card-export");
+
+        const copyPgnBtn = document.createElement("button");
+        copyPgnBtn.classList.add("end-card-link-btn");
+        copyPgnBtn.innerText = "Copy PGN";
+        copyPgnBtn.addEventListener("click", () => {
+            navigator.clipboard.writeText(buildFullPGN(this.parent)).then(() => {
+                copyPgnBtn.innerText = "Copied!";
+                setTimeout(() => { copyPgnBtn.innerText = "Copy PGN"; }, 1400);
+            }).catch(() => {});
+        });
+        exportRow.appendChild(copyPgnBtn);
+
+        const copyFenBtn = document.createElement("button");
+        copyFenBtn.classList.add("end-card-link-btn");
+        copyFenBtn.innerText = "Copy FEN";
+        copyFenBtn.addEventListener("click", () => {
+            navigator.clipboard.writeText(this.game.toFEN()).then(() => {
+                copyFenBtn.innerText = "Copied!";
+                setTimeout(() => { copyFenBtn.innerText = "Copy FEN"; }, 1400);
+            }).catch(() => {});
+        });
+        exportRow.appendChild(copyFenBtn);
+
+        card.appendChild(exportRow);
 
         return card;
     }

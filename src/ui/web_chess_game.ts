@@ -15,8 +15,10 @@ import {
     saveTheme,
     loadAutoSave,
     saveAutoSave,
-    clearAutoSave
+    clearAutoSave,
+    recordBotResult
 } from "./storage.js";
+import { PuzzleController } from "./puzzle_mode.js";
 import {
     renderClockDisplay,
     renderClockVisibility,
@@ -47,9 +49,14 @@ export class WebChessGame {
 
     public gameMode: GameMode = "pass_and_play";
     public aiDifficulty = "bot_1600";
+    public whiteBotDifficulty = "bot_2200";
+    public blackBotDifficulty = "bot_3150";
+    public botVsBotPaused = false;
     public autoFlip = false;
     public dualBoardMode = false;
     public aiThinking = false;
+    public resultRecorded = false;
+    public engineEvalOverride: { scoreCp: number | null; mateIn: number | null } | null = null;
 
     public undoStack: GameSnapshot[] = [];
     public redoStack: GameSnapshot[] = [];
@@ -64,6 +71,7 @@ export class WebChessGame {
     public aiGenerationId = 0;
     public pendingPromotionPrevEval: number | undefined = undefined;
     public themeAnimTimeout: ReturnType<typeof setTimeout> | null = null;
+    public puzzleController: PuzzleController;
 
     constructor(boardContainer: HTMLElement) {
         this.boardContainer = boardContainer;
@@ -71,6 +79,7 @@ export class WebChessGame {
         this.clock = new ChessClock(600);
         this.game = new ChessGame();
         this.freeformEditor = new FreeformEditor(this);
+        this.puzzleController = new PuzzleController(this);
 
         this.boardElement = new BoardElement(this, this.boardContainer, this.game);
         this.secondaryBoardContainer = document.getElementById("board-container-secondary");
@@ -173,13 +182,25 @@ export class WebChessGame {
             if (selectDiff) selectDiff.value = this.aiDifficulty;
         }
 
+        if (payload.whiteBotDifficulty) {
+            this.whiteBotDifficulty = payload.whiteBotDifficulty;
+            const sw = document.getElementById("select-bot-white") as HTMLSelectElement | null;
+            if (sw) sw.value = this.whiteBotDifficulty;
+        }
+        if (payload.blackBotDifficulty) {
+            this.blackBotDifficulty = payload.blackBotDifficulty;
+            const sb = document.getElementById("select-bot-black") as HTMLSelectElement | null;
+            if (sb) sb.value = this.blackBotDifficulty;
+        }
+
         if (payload.initialSeconds !== undefined) {
-            this.clock.setTime(payload.initialSeconds);
+            const inc = payload.incrementSeconds ?? 0;
+            this.clock.setTime(payload.initialSeconds, inc);
             const selectTime = document.getElementById("select-time") as HTMLSelectElement | null;
             if (selectTime) {
-                selectTime.value = [180, 300, 600, 900, 0].includes(payload.initialSeconds)
-                    ? payload.initialSeconds.toString()
-                    : "custom";
+                const key = inc > 0 ? `${payload.initialSeconds}+${inc}` : payload.initialSeconds.toString();
+                const matching = Array.from(selectTime.options).find(o => o.value === key);
+                selectTime.value = matching ? matching.value : "custom";
             }
         }
 
@@ -231,7 +252,10 @@ export class WebChessGame {
                 moveQualities: this.moveQualities,
                 gameMode: this.gameMode,
                 aiDifficulty: this.aiDifficulty,
+                whiteBotDifficulty: this.whiteBotDifficulty,
+                blackBotDifficulty: this.blackBotDifficulty,
                 initialSeconds: this.clock.initialTime,
+                incrementSeconds: this.clock.incrementSeconds,
                 isFlipped: this.boardElement.isFlipped,
                 tableMode: this.boardElement.tableMode,
                 autoFlip: this.autoFlip,
@@ -249,6 +273,7 @@ export class WebChessGame {
         this.clock.onTimeOut = () => {
             this.game.state = "timeout";
             this.soundManager.playGameEnd();
+            this.maybeRecordBotGameResult();
             this.showEndCard();
             this.persistAutoSave();
         };
@@ -262,7 +287,82 @@ export class WebChessGame {
     }
 
     public updateClockVisibility(): void {
-        renderClockVisibility(this.gameMode);
+        renderClockVisibility(this.gameMode, this.clock.initialTime);
+    }
+
+    public getActiveBotKey(): string {
+        if (this.gameMode === "bot_vs_bot") {
+            return this.game.getTurnPlayer() === "w" ? this.whiteBotDifficulty : this.blackBotDifficulty;
+        }
+        return this.aiDifficulty;
+    }
+
+    public toggleBotVsBotPause(): void {
+        this.botVsBotPaused = !this.botVsBotPaused;
+        const btn = document.getElementById("btn-bvb-toggle");
+        if (btn) btn.textContent = this.botVsBotPaused ? "Resume" : "Pause";
+        if (this.botVsBotPaused) {
+            this.cancelPendingAI();
+        } else if (this.gameMode === "bot_vs_bot" && this.game.state === "ongoing") {
+            this.triggerAIMove();
+        }
+        this.updateStatusBar();
+    }
+
+    public startPuzzle(index: number): void {
+        this.puzzleController.start(index);
+    }
+    public nextPuzzle(): void {
+        this.puzzleController.next();
+    }
+    public showPuzzleHint(): void {
+        this.puzzleController.showHint();
+    }
+    public exitPuzzleMode(silent = false): void {
+        this.puzzleController.exit(silent);
+    }
+
+    public loadCustomFEN(fen: string): boolean {
+        try {
+            const parts = fen.trim().split(/\s+/);
+            if (parts.length < 1) return false;
+            const rows = parts[0].split("/");
+            if (rows.length !== 8) return false;
+            const temp = new ChessGame();
+            temp.loadFEN(fen);
+            let wk = 0, bk = 0;
+            for (let i = 0; i < 8; i++) {
+                for (let j = 0; j < 8; j++) {
+                    const p = temp.boardState[i][j];
+                    if (p.name === "king") {
+                        if (p.colour === "w") wk++;
+                        else bk++;
+                    }
+                }
+            }
+            if (wk !== 1 || bk !== 1) return false;
+
+            this.cancelPendingAI();
+            this.exitPuzzleMode(true);
+            this.game = temp;
+            this.boardElement.game = this.game;
+            if (this.secondBoardElement) this.secondBoardElement.game = this.game;
+            this.undoStack = [];
+            this.redoStack = [];
+            this.moveQualities = [];
+            this.viewingPly = null;
+            this.endCardDismissed = false;
+            this.resultRecorded = false;
+            this.engineEvalOverride = null;
+            this.boardElement.rebuildBoard();
+            this.secondBoardElement?.rebuildBoard();
+            this.soundManager.playMove();
+            this.refresh();
+            if (this.isAITurn()) this.triggerAIMove();
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     public enterFreeformMode(): void {
@@ -290,8 +390,9 @@ export class WebChessGame {
     }
 
     public isAITurn(): boolean {
-        if (this.gameMode === "freeform") return false;
+        if (this.gameMode === "freeform" || this.puzzleController.activePuzzle) return false;
         if (this.game.state !== "ongoing" || this.aiThinking) return true;
+        if (this.gameMode === "bot_vs_bot") return !this.botVsBotPaused;
         const turn = this.game.getTurnPlayer();
         return (this.gameMode === "vs_bot_white" && turn === "b") ||
                (this.gameMode === "vs_bot_black" && turn === "w");
@@ -316,9 +417,14 @@ export class WebChessGame {
         this.redoStack = [];
         this.moveQualities = [];
         this.lastEvalScore = 0;
+        this.engineEvalOverride = null;
+        this.resultRecorded = false;
+        this.botVsBotPaused = false;
         this.viewingPly = null;
         this.endCardDismissed = false;
         this.freeformEditor.selectedSquare = null;
+        const bvbBtn = document.getElementById("btn-bvb-toggle");
+        if (bvbBtn) bvbBtn.textContent = "Pause";
         clearAutoSave();
 
         this.syncModePanels();
@@ -329,15 +435,21 @@ export class WebChessGame {
             return;
         }
 
-        if (this.gameMode.startsWith("vs_bot")) {
+        if (this.gameMode === "bot_vs_bot") {
             this.clock.pause();
-            this.clock.setTime(0);
+            this.clock.setTime(0, 0);
         } else {
             const selectTime = document.getElementById("select-time") as HTMLSelectElement | null;
             if (selectTime && selectTime.value !== "custom") {
-                this.clock.setTime(parseInt(selectTime.value, 10));
+                const parts = selectTime.value.split("+");
+                const sec = parseInt(parts[0], 10) || 0;
+                const inc = parseInt(parts[1] || "0", 10) || 0;
+                this.clock.setTime(sec, inc);
+            } else if (this.clock.initialTime > 0) {
+                this.clock.setTime(this.clock.initialTime, this.clock.incrementSeconds);
             }
         }
+        this.updateClockVisibility();
 
         this.boardElement.isFlipped = !this.dualBoardMode && this.gameMode === "vs_bot_black";
         this.boardElement.rebuildBoard();
@@ -349,7 +461,7 @@ export class WebChessGame {
         this.updateUndoRedoButtons();
         this.refresh();
 
-        if (this.gameMode === "vs_bot_black") {
+        if (this.gameMode === "vs_bot_black" || this.gameMode === "bot_vs_bot") {
             this.triggerAIMove();
         }
     }
@@ -456,19 +568,57 @@ export class WebChessGame {
 
     public async showHint(): Promise<void> {
         if (this.game.state !== "ongoing" || this.aiThinking) return;
+        if (this.puzzleController.activePuzzle) {
+            this.puzzleController.showHint();
+            return;
+        }
 
-        const bestMove = await AIPlayer.findBestMoveAsync(this.game, this.game.getTurnPlayer(), this.aiDifficulty, true);
+        const statusEl = document.getElementById("status-bar");
+        if (statusEl) {
+            statusEl.innerText = "Finding best move...";
+            statusEl.className = "status-bar thinking";
+        }
+        const bestMove = await AIPlayer.findBestMoveAsync(this.game, this.game.getTurnPlayer(), "bot_3000", true);
         if (!bestMove) return;
 
         this.boardElement.showHint(bestMove.piece, bestMove.destination);
         if (this.secondBoardElement && this.dualBoardMode) {
             this.secondBoardElement.showHint(bestMove.piece, bestMove.destination);
         }
-        const statusEl = document.getElementById("status-bar");
         if (statusEl) {
             const fromSq = `${String.fromCharCode(97 + bestMove.piece.j)}${8 - bestMove.piece.i}`;
             const toSq = `${String.fromCharCode(97 + bestMove.destination.j)}${8 - bestMove.destination.i}`;
             statusEl.innerText = `Best move: ${bestMove.piece.name.toUpperCase()} from ${fromSq} to ${toSq}`;
+            statusEl.className = "status-bar";
+        }
+    }
+
+    public async analyzePosition(): Promise<void> {
+        if (this.game.state !== "ongoing" || this.aiThinking) return;
+        const statusEl = document.getElementById("status-bar");
+        if (statusEl) {
+            statusEl.innerText = "Stockfish analyzing position...";
+            statusEl.className = "status-bar thinking";
+        }
+        const result = await AIPlayer.analyzePosition(this.game, 2000);
+        if (!result) return;
+
+        this.engineEvalOverride = { scoreCp: result.scoreCp, mateIn: result.mateIn };
+        renderEvaluationBar(this.game, this.getPreviewSnapshot(), this.engineEvalOverride);
+
+        if (result.move) {
+            this.boardElement.showHint(result.move.piece, result.move.destination);
+            if (this.secondBoardElement && this.dualBoardMode) {
+                this.secondBoardElement.showHint(result.move.piece, result.move.destination);
+            }
+        }
+        if (statusEl) {
+            const evalText = result.mateIn !== null
+                ? (result.mateIn > 0 ? `+M${Math.abs(result.mateIn)}` : `-M${Math.abs(result.mateIn)}`)
+                : (result.scoreCp !== null ? `${result.scoreCp >= 0 ? "+" : ""}${(result.scoreCp / 100).toFixed(2)}` : "0.00");
+            const pvText = result.pv.length > 0 ? ` · PV: ${result.pv.slice(0, 4).join(" ")}` : "";
+            statusEl.innerText = `Eval ${evalText} (d${result.depth})${pvText}`;
+            statusEl.className = "status-bar";
         }
     }
 
@@ -514,6 +664,7 @@ export class WebChessGame {
         this.game.state = "draw_agreement";
         this.clock.pause();
         this.soundManager.playGameEnd();
+        this.maybeRecordBotGameResult();
         this.refresh();
         this.showEndCard();
         this.persistAutoSave();
@@ -543,6 +694,7 @@ export class WebChessGame {
             statusEl.className = "status-bar checkmate";
         }
 
+        this.maybeRecordBotGameResult();
         this.showEndCard();
         this.persistAutoSave();
     }
@@ -573,10 +725,20 @@ export class WebChessGame {
 
         if (moveMade) {
             this.endCardDismissed = false;
+            this.engineEvalOverride = null;
             if (this.game.state === "promotion") {
                 this.pendingPromotionPrevEval = prevEval;
                 this.clock.pause();
                 this.refresh();
+                return;
+            }
+            if (this.puzzleController.activePuzzle) {
+                const lm = this.game.lastMoves[0];
+                const uci = lm
+                    ? `${String.fromCharCode(97 + lm.from.j)}${8 - lm.from.i}${String.fromCharCode(97 + lm.to.j)}${8 - lm.to.i}`
+                    : "";
+                this.playMoveSound();
+                this.puzzleController.handlePlayedMove(uci);
                 return;
             }
             this.afterCompletedMove(prevEval, false);
@@ -596,11 +758,13 @@ export class WebChessGame {
 
     private afterCompletedMove(prevEval: number, skipSound: boolean): void {
         this.evaluateLatestMoveQuality(prevEval);
-        if (!this.gameMode.startsWith("vs_bot") && this.game.state === "ongoing") {
+        if (this.gameMode !== "bot_vs_bot" && this.game.state === "ongoing" && this.clock.initialTime > 0) {
+            const hadStarted = this.clock.isRunning;
             this.clock.start();
-            this.clock.switchTurn(this.game.getTurnPlayer());
+            this.clock.switchTurn(this.game.getTurnPlayer(), hadStarted);
         }
         if (!skipSound) this.playMoveSound();
+        this.maybeRecordBotGameResult();
 
         if (this.gameMode === "pass_and_play" && this.autoFlip && !this.dualBoardMode && this.game.state === "ongoing") {
             const shouldFlip = this.game.getTurnPlayer() === "b";
@@ -643,32 +807,46 @@ export class WebChessGame {
         else this.soundManager.playMove();
     }
 
+    private maybeRecordBotGameResult(): void {
+        if (this.resultRecorded || !this.isGameOver()) return;
+        if (!this.gameMode.startsWith("vs_bot")) return;
+        this.resultRecorded = true;
+        const playerColour = this.gameMode === "vs_bot_white" ? "w" : "b";
+        if (this.game.state === "checkmate" || this.game.state === "timeout" || this.game.state === "resigned") {
+            const loser = this.game.getTurnPlayer();
+            recordBotResult(this.aiDifficulty, loser === playerColour ? "loss" : "win");
+        } else {
+            recordBotResult(this.aiDifficulty, "draw");
+        }
+    }
+
     public triggerAIMove(): void {
         if (this.game.state !== "ongoing" || !this.isAITurn()) return;
 
         this.aiThinking = true;
         this.updateStatusBar();
 
-        const profile = AIPlayer.getProfile(this.aiDifficulty);
-        const minD = profile.minDelay || 800;
-        const maxD = profile.maxDelay || 1500;
+        const botKey = this.getActiveBotKey();
+        const profile = AIPlayer.getProfile(botKey);
+        const minD = this.gameMode === "bot_vs_bot" ? 350 : (profile.minDelay || 600);
+        const maxD = this.gameMode === "bot_vs_bot" ? 700 : (profile.maxDelay || 1100);
         const delay = Math.floor(Math.random() * (maxD - minD + 1)) + minD;
         const genId = this.aiGenerationId;
 
         this.aiTimeoutId = setTimeout(() => {
             this.aiTimeoutId = null;
-            this.executeAIMove(genId);
+            this.executeAIMove(genId, botKey);
         }, delay);
     }
 
-    private async executeAIMove(genId: number): Promise<void> {
+    private async executeAIMove(genId: number, botKey: string): Promise<void> {
         if (this.game.state !== "ongoing" || genId !== this.aiGenerationId) {
             this.aiThinking = false;
             return;
         }
 
         const prevEval = AIPlayer.evaluateBoard(this.game.boardState);
-        const bestMove = await AIPlayer.findBestMoveAsync(this.game, this.game.getTurnPlayer(), this.aiDifficulty);
+        const bestMove = await AIPlayer.findBestMoveAsync(this.game, this.game.getTurnPlayer(), botKey);
 
         if (this.game.state !== "ongoing" || genId !== this.aiGenerationId) {
             this.aiThinking = false;
@@ -678,6 +856,7 @@ export class WebChessGame {
         if (bestMove) {
             this.pushUndoSnapshot();
             this.endCardDismissed = false;
+            this.engineEvalOverride = null;
             this.game.makeMove(bestMove.piece, bestMove.destination);
 
             if ((this.game.state as string) === "promotion") {
@@ -692,12 +871,25 @@ export class WebChessGame {
 
         this.aiThinking = false;
         this.refresh();
+
+        if (this.gameMode === "bot_vs_bot" && !this.botVsBotPaused && this.game.state === "ongoing") {
+            this.triggerAIMove();
+        }
     }
 
     public onPromotionChoiceSubmitted(): void {
         const prevEval = this.pendingPromotionPrevEval ?? this.lastEvalScore;
         this.pendingPromotionPrevEval = undefined;
         this.soundManager.playPromote();
+        if (this.puzzleController.activePuzzle) {
+            const lm = this.game.lastMoves[0];
+            const promoChar = lm?.piece?.name ? lm.piece.name === "knight" ? "n" : lm.piece.name[0] : "q";
+            const uci = lm
+                ? `${String.fromCharCode(97 + lm.from.j)}${8 - lm.from.i}${String.fromCharCode(97 + lm.to.j)}${8 - lm.to.i}${promoChar}`
+                : "";
+            this.puzzleController.handlePlayedMove(uci);
+            return;
+        }
         this.afterCompletedMove(prevEval, true);
         this.refresh();
         this.triggerAIMove();
@@ -719,7 +911,7 @@ export class WebChessGame {
         this.updatePlayerLabels();
         renderCapturedAndMaterial(this.game, this.boardElement.isFlipped, previewSnap);
         renderNotationList(this.game.moveHistory, this.moveQualities, this.getActivePly(), (ply) => this.scrubToPly(ply));
-        const evalScore = renderEvaluationBar(this.game, previewSnap);
+        const evalScore = renderEvaluationBar(this.game, previewSnap, this.engineEvalOverride);
         if (evalScore !== null && !previewSnap) this.lastEvalScore = evalScore;
         renderOpeningBanner(this.game.moveHistory, this.getActivePly());
         this.updateStatusBar();
@@ -754,7 +946,14 @@ export class WebChessGame {
     }
 
     public updatePlayerLabels(): void {
-        renderPlayerLabels(this.game, this.gameMode, this.aiDifficulty, this.boardElement.isFlipped);
+        renderPlayerLabels(
+            this.game,
+            this.gameMode,
+            this.aiDifficulty,
+            this.boardElement.isFlipped,
+            this.whiteBotDifficulty,
+            this.blackBotDifficulty
+        );
     }
 
     public updateStatusBar(): void {
@@ -762,7 +961,10 @@ export class WebChessGame {
             game: this.game,
             gameMode: this.gameMode,
             aiDifficulty: this.aiDifficulty,
+            activeBotKey: this.getActiveBotKey(),
             aiThinking: this.aiThinking,
+            botVsBotPaused: this.botVsBotPaused,
+            puzzleMessage: this.puzzleController.message,
             isViewingHistory: this.isViewingHistory(),
             activePly: this.getActivePly(),
             totalPlies: this.getTotalPlies(),

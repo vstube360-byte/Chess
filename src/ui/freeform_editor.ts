@@ -93,6 +93,22 @@ export class FreeformEditor {
         if (btnPlayFromHere) {
             btnPlayFromHere.addEventListener("click", () => this.startCustomGame());
         }
+
+        const selectPreset = document.getElementById("select-editor-preset") as HTMLSelectElement | null;
+        if (selectPreset) {
+            selectPreset.addEventListener("change", () => {
+                const fen = selectPreset.value;
+                if (!fen) return;
+                this.controller.pushUndoSnapshot();
+                this.controller.game.loadFEN(fen);
+                const turnSelect = document.getElementById("select-editor-turn") as HTMLSelectElement | null;
+                if (turnSelect) turnSelect.value = this.controller.game.getTurnPlayer();
+                this.selectedSquare = null;
+                this.controller.soundManager.playMove();
+                this.controller.refresh();
+                selectPreset.value = "";
+            });
+        }
     }
 
     public enterMode(): void {

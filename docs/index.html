@@ -33,6 +33,16 @@
                 <span class="opening-name" id="opening-name">Italian Game</span>
             </div>
 
+            <!-- Active Puzzle Banner -->
+            <div class="puzzle-banner" id="puzzle-banner" style="display: none;">
+                <span class="puzzle-banner-title" id="puzzle-banner-title">Puzzle</span>
+                <div class="puzzle-banner-actions">
+                    <button type="button" id="btn-puzzle-hint" class="mini-btn">Hint</button>
+                    <button type="button" id="btn-puzzle-next" class="mini-btn">Next</button>
+                    <button type="button" id="btn-puzzle-exit" class="mini-btn">Exit</button>
+                </div>
+            </div>
+
             <!-- Board Area with Real-Time Engine Evaluation Bar -->
             <div class="board-with-eval" id="board-with-eval">
                 <div class="eval-bar-wrapper" id="eval-bar-wrapper" title="Engine Evaluation">
@@ -79,6 +89,10 @@
                 <button id="btn-undo" class="tool-btn" title="Undo Move">Undo</button>
                 <button id="btn-redo" class="tool-btn" title="Redo Move">Redo</button>
                 <button id="btn-hint" class="tool-btn" title="Best Move Hint">Hint</button>
+                <button id="btn-analyze" class="tool-btn" title="Deep Stockfish Position Analysis">Analyze</button>
+                <button id="btn-puzzles" class="tool-btn" title="Tactical Puzzles">Puzzles</button>
+                <button id="btn-fen" class="tool-btn" title="Import / Export FEN & PGN">FEN</button>
+                <button id="btn-stats" class="tool-btn" title="Bot Record & Puzzle Stats">Stats</button>
                 <button id="btn-draw" class="tool-btn" title="Offer / Agree to Draw">Draw</button>
                 <button id="btn-autoflip" class="tool-btn" title="Auto-flip on turn in Pass & Play">Auto</button>
                 <button id="btn-flip-board" class="tool-btn" title="Flip Board">Flip</button>
@@ -111,31 +125,80 @@
                         <option value="pass_and_play">Pass & Play (2 Players)</option>
                         <option value="vs_bot_white">Play vs Bot (You: White)</option>
                         <option value="vs_bot_black">Play vs Bot (You: Black)</option>
+                        <option value="bot_vs_bot">Bot vs Bot (Watch)</option>
                         <option value="freeform">Freeform / Setup Board</option>
                     </select>
                 </div>
                 <div class="setting-row" id="row-difficulty" style="display: none;">
                     <label for="select-difficulty">Bot Level</label>
                     <select id="select-difficulty">
-                        <option value="bot_400">Maia 1100 Casual (800 Elo)</option>
-                        <option value="bot_700">Maia 1100 Relaxed (1000 Elo)</option>
-                        <option value="bot_1000">Maia 1100 (1100 Elo)</option>
-                        <option value="bot_1300">Maia 1300 (1300 Elo)</option>
-                        <option value="bot_1600" selected>Maia 1500 (1500 Elo)</option>
-                        <option value="bot_1900">Maia 1700 (1700 Elo)</option>
-                        <option value="bot_2200">Maia 1900 (1900 Elo)</option>
-                        <option value="bot_2500">Maia 1900 Sharp (2100 Elo)</option>
-                        <option value="bot_2800">Stockfish Master (2600 Elo)</option>
-                        <option value="bot_3000">Stockfish Engine (3000 Elo)</option>
+                        <optgroup label="Maia Human-Like (ONNX)">
+                            <option value="bot_400">Maia 1100 Casual (800)</option>
+                            <option value="bot_700">Maia 1100 Relaxed (1000)</option>
+                            <option value="bot_1000">Maia 1100 (1100)</option>
+                            <option value="bot_1300">Maia 1300 (1300)</option>
+                            <option value="bot_1600" selected>Maia 1500 (1500)</option>
+                            <option value="bot_1900">Maia 1700 (1700)</option>
+                            <option value="bot_2200">Maia 1900 (1900)</option>
+                            <option value="bot_2500">Maia 1900 Sharp (2100)</option>
+                        </optgroup>
+                        <optgroup label="Stockfish Engine">
+                            <option value="bot_2400">Stockfish Club (2300)</option>
+                            <option value="bot_2800">Stockfish Master (2600)</option>
+                            <option value="bot_3000">Stockfish 3000 (3000)</option>
+                            <option value="bot_3150">Stockfish GM (3150)</option>
+                            <option value="bot_3350">Stockfish Apex (3350)</option>
+                            <option value="bot_3500">Stockfish Titan (3500)</option>
+                        </optgroup>
                     </select>
+                </div>
+                <div class="setting-row" id="row-bot-white" style="display: none;">
+                    <label for="select-bot-white">White Bot</label>
+                    <select id="select-bot-white">
+                        <option value="bot_1000">Maia 1100 (1100)</option>
+                        <option value="bot_1600">Maia 1500 (1500)</option>
+                        <option value="bot_2200" selected>Maia 1900 (1900)</option>
+                        <option value="bot_2500">Maia 1900 Sharp (2100)</option>
+                        <option value="bot_2400">Stockfish Club (2300)</option>
+                        <option value="bot_2800">Stockfish Master (2600)</option>
+                        <option value="bot_3000">Stockfish 3000 (3000)</option>
+                        <option value="bot_3150">Stockfish GM (3150)</option>
+                        <option value="bot_3350">Stockfish Apex (3350)</option>
+                        <option value="bot_3500">Stockfish Titan (3500)</option>
+                    </select>
+                </div>
+                <div class="setting-row" id="row-bot-black" style="display: none;">
+                    <label for="select-bot-black">Black Bot</label>
+                    <select id="select-bot-black">
+                        <option value="bot_1000">Maia 1100 (1100)</option>
+                        <option value="bot_1600">Maia 1500 (1500)</option>
+                        <option value="bot_2200">Maia 1900 (1900)</option>
+                        <option value="bot_2500">Maia 1900 Sharp (2100)</option>
+                        <option value="bot_2400">Stockfish Club (2300)</option>
+                        <option value="bot_2800">Stockfish Master (2600)</option>
+                        <option value="bot_3000">Stockfish 3000 (3000)</option>
+                        <option value="bot_3150" selected>Stockfish GM (3150)</option>
+                        <option value="bot_3350">Stockfish Apex (3350)</option>
+                        <option value="bot_3500">Stockfish Titan (3500)</option>
+                    </select>
+                </div>
+                <div class="setting-row" id="row-bot-vs-bot-controls" style="display: none;">
+                    <label>Match</label>
+                    <button type="button" id="btn-bvb-toggle" class="tool-btn bvb-btn">Pause</button>
                 </div>
                 <div class="setting-row" id="row-time">
                     <label for="select-time">Clock</label>
                     <select id="select-time">
-                        <option value="180">3 min (Blitz)</option>
-                        <option value="300">5 min (Blitz)</option>
-                        <option value="600" selected>10 min (Rapid)</option>
-                        <option value="900">15 min (Rapid)</option>
+                        <option value="60+0">1+0 (Bullet)</option>
+                        <option value="60+1">1+1 (Bullet)</option>
+                        <option value="180+0">3+0 (Blitz)</option>
+                        <option value="180+2">3+2 (Blitz)</option>
+                        <option value="300+0">5+0 (Blitz)</option>
+                        <option value="300+3">5+3 (Blitz)</option>
+                        <option value="600+0" selected>10+0 (Rapid)</option>
+                        <option value="600+5">10+5 (Rapid)</option>
+                        <option value="900+10">15+10 (Rapid)</option>
+                        <option value="1800+0">30+0 (Classical)</option>
                         <option value="custom">Custom...</option>
                         <option value="0">Unlimited (No Timer)</option>
                     </select>
@@ -206,6 +269,28 @@
 
                     <div class="freeform-launch-options">
                         <div class="setting-row">
+                            <label for="select-editor-preset">Preset</label>
+                            <select id="select-editor-preset">
+                                <option value="">Load position preset...</option>
+                                <optgroup label="Openings">
+                                    <option value="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1">Standard Start</option>
+                                    <option value="rnbqkb1r/pp2pp1p/3p1np1/8/3NP3/2N5/PPP2PPP/R1BQKB1R w KQkq - 0 6">Sicilian Dragon</option>
+                                    <option value="rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4">Queen's Gambit Declined</option>
+                                    <option value="r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4">Italian Game</option>
+                                </optgroup>
+                                <optgroup label="Endgames">
+                                    <option value="1K1k4/1P6/8/8/8/8/r7/2R5 w - - 0 1">Lucena Position</option>
+                                    <option value="8/8/4k3/8/4P3/4K3/r7/5R2 b - - 0 1">Philidor Position</option>
+                                    <option value="8/p7/8/8/8/8/7P/K6k w - - 0 1">King &amp; Pawn Race</option>
+                                    <option value="4k3/8/4r3/8/8/4Q3/8/4K3 w - - 0 1">Queen vs Rook</option>
+                                </optgroup>
+                                <optgroup label="Tactics">
+                                    <option value="rnb1kbnr/ppp2ppp/4p3/3p4/3PP3/2N5/PPP2PPP/R1B1KBNR w KQkq - 0 4">Queenless Middlegame</option>
+                                    <option value="4k3/8/8/3N4/8/8/4R3/4K3 w - - 0 1">Rook &amp; Knight Drill</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="setting-row">
                             <label for="select-editor-turn">First Turn</label>
                             <select id="select-editor-turn">
                                 <option value="w" selected>White to Move</option>
@@ -254,10 +339,12 @@
     <div id="modal-custom-time" class="modal-overlay" style="display: none;">
         <div class="modal-card">
             <h3 class="modal-title">Custom Timer</h3>
-            <p class="modal-subtitle">Enter game duration in minutes per player (1 to 180):</p>
+            <p class="modal-subtitle">Set minutes per player (1–180) and increment per move (0–60s):</p>
             <div class="modal-input-row">
                 <input type="number" id="input-custom-minutes" min="1" max="180" value="10" />
                 <span class="modal-unit">min</span>
+                <input type="number" id="input-custom-increment" min="0" max="60" value="0" />
+                <span class="modal-unit">sec</span>
             </div>
             <div class="modal-actions">
                 <button id="btn-custom-cancel" class="modal-btn cancel">Cancel</button>
@@ -274,6 +361,51 @@
             <div class="modal-actions">
                 <button id="btn-draw-decline" class="modal-btn cancel">Decline</button>
                 <button id="btn-draw-accept" class="modal-btn apply">Accept Draw</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- FEN / PGN Import & Export Modal -->
+    <div id="modal-fen-pgn" class="modal-overlay" style="display: none;">
+        <div class="modal-card modal-wide">
+            <h3 class="modal-title">FEN &amp; PGN</h3>
+            <label class="modal-field-label" for="input-fen-text">Position FEN (paste to load)</label>
+            <input type="text" id="input-fen-text" class="modal-text-input" spellcheck="false" />
+            <div id="fen-error-msg" class="modal-error"></div>
+            <div class="modal-actions">
+                <button id="btn-copy-fen" class="modal-btn cancel">Copy FEN</button>
+                <button id="btn-load-fen" class="modal-btn apply">Load FEN</button>
+            </div>
+            <label class="modal-field-label" for="input-pgn-text">Full Game PGN</label>
+            <textarea id="input-pgn-text" class="modal-textarea" rows="5" readonly></textarea>
+            <div class="modal-actions">
+                <button id="btn-fen-close" class="modal-btn cancel">Close</button>
+                <button id="btn-copy-full-pgn" class="modal-btn apply">Copy PGN</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tactical Puzzles Modal -->
+    <div id="modal-puzzles" class="modal-overlay" style="display: none;">
+        <div class="modal-card modal-wide">
+            <h3 class="modal-title">Tactical Puzzles</h3>
+            <p class="modal-subtitle" id="puzzle-progress-meta">Rating 1200 · Streak 0</p>
+            <div id="puzzle-list" class="puzzle-list"></div>
+            <div class="modal-actions">
+                <button id="btn-puzzles-close" class="modal-btn cancel">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Stats Modal -->
+    <div id="modal-stats" class="modal-overlay" style="display: none;">
+        <div class="modal-card modal-wide">
+            <h3 class="modal-title">Record &amp; Stats</h3>
+            <div id="stats-summary" class="stats-summary"></div>
+            <div id="stats-bot-list" class="stats-bot-list"></div>
+            <div class="modal-actions">
+                <button id="btn-stats-reset" class="modal-btn cancel">Reset Bot Stats</button>
+                <button id="btn-stats-close" class="modal-btn apply">Done</button>
             </div>
         </div>
     </div>

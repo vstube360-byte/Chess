@@ -1,4 +1,4 @@
-const CACHE_NAME = "chess-offline-cache-v9";
+const CACHE_NAME = "chess-offline-cache-v10";
 
 const PRECACHE_ASSETS = [
     "./",
@@ -22,6 +22,7 @@ const PRECACHE_ASSETS = [
     "./core/notation.js",
     "./core/observer.js",
     "./core/piece.js",
+    "./core/puzzles.js",
     "./core/subject.js",
     "./pieces/bishop.js",
     "./pieces/empty_piece.js",
@@ -42,7 +43,9 @@ const PRECACHE_ASSETS = [
     "./ui/end_card.js",
     "./ui/freeform_editor.js",
     "./ui/hud_renderer.js",
+    "./ui/modals_panel.js",
     "./ui/promotion_card.js",
+    "./ui/puzzle_mode.js",
     "./ui/sound_effects.js",
     "./ui/storage.js",
     "./ui/web_chess_game.js",

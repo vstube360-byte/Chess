@@ -1676,3 +1676,269 @@ body[data-theme="dark"] { background-color: #111214; --ambient-glow: rgba(95, 10
         overflow: visible;
     }
 }
+
+/* ==========================================================================
+   NEW FEATURES: PUZZLES, FEN/PGN, STATS, BOT VS BOT, END-CARD EXPORT
+   ========================================================================== */
+.puzzle-banner {
+    width: var(--board-size);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 10px;
+    background: linear-gradient(180deg, #27321f 0%, #1d2517 100%);
+    border: 1px solid rgba(129, 182, 76, 0.45);
+    border-radius: 6px;
+    color: #e8f5da;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.puzzle-banner-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.puzzle-banner-actions {
+    display: flex;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.bvb-btn {
+    flex: 1;
+    max-width: 140px;
+}
+
+.modal-wide {
+    width: min(92vw, 440px);
+    max-height: 85vh;
+    overflow-y: auto;
+}
+
+.modal-field-label {
+    width: 100%;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: #a8a5a0;
+    margin-top: 4px;
+}
+
+.modal-text-input,
+.modal-textarea {
+    width: 100%;
+    background-color: #141311;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 5px;
+    color: #ededed;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 8px 10px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.modal-text-input:focus,
+.modal-textarea:focus {
+    border-color: #81b64c;
+}
+
+.modal-textarea {
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.modal-error {
+    width: 100%;
+    text-align: left;
+    font-size: 12px;
+    color: #f06d6d;
+    min-height: 14px;
+}
+
+.puzzle-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 320px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.puzzle-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 11px;
+    background: #23211d;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    color: #ededed;
+    cursor: pointer;
+    text-align: left;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.puzzle-item:hover {
+    background: #2b2924;
+    border-color: rgba(129, 182, 76, 0.55);
+}
+
+.puzzle-item.solved {
+    border-color: rgba(129, 182, 76, 0.35);
+}
+
+.puzzle-item-main {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.puzzle-item-title {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.puzzle-item-theme {
+    font-size: 11px;
+    color: #9e9c97;
+}
+
+.puzzle-item-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.puzzle-diff {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+.puzzle-diff.diff-easy {
+    color: #a3d96c;
+    background: rgba(129, 182, 76, 0.16);
+}
+
+.puzzle-diff.diff-medium {
+    color: #f3c669;
+    background: rgba(243, 198, 105, 0.16);
+}
+
+.puzzle-diff.diff-hard {
+    color: #f08074;
+    background: rgba(240, 128, 116, 0.16);
+}
+
+.puzzle-check {
+    color: #81b64c;
+    font-weight: 700;
+    font-size: 14px;
+}
+
+.stats-summary {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+}
+
+.stats-kpi {
+    background: #161513;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.stats-kpi span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.stats-kpi small {
+    font-size: 10px;
+    color: #9e9c97;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.stats-bot-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.stats-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    background: #23211d;
+    border-radius: 5px;
+    font-size: 12px;
+}
+
+.stats-bot-name small {
+    color: #9e9c97;
+}
+
+.stats-record {
+    display: flex;
+    gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+}
+
+.rec-win { color: #a3d96c; }
+.rec-draw { color: #cfcbc4; }
+.rec-loss { color: #f08074; }
+
+.stats-empty {
+    font-size: 12px;
+    color: #9e9c97;
+    padding: 16px 8px;
+}
+
+.end-card-export {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.end-card-link-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 4px;
+    color: #c9c6c0;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.end-card-link-btn:hover {
+    border-color: #81b64c;
+    color: #ffffff;
+}
+

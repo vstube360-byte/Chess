@@ -2,6 +2,7 @@ export class ChessClock {
     public whiteTime: number;
     public blackTime: number;
     public initialTime: number;
+    public incrementSeconds: number = 0;
     public activePlayer: string = "w";
     public isRunning: boolean = false;
     private timerId: number | null = null;
@@ -14,15 +15,17 @@ export class ChessClock {
     private lowTimeWarningWhite: boolean = false;
     private lowTimeWarningBlack: boolean = false;
 
-    constructor(initialSeconds: number = 600) {
+    constructor(initialSeconds: number = 600, incrementSeconds: number = 0) {
         this.initialTime = initialSeconds;
+        this.incrementSeconds = Math.max(0, incrementSeconds);
         this.whiteTime = initialSeconds;
         this.blackTime = initialSeconds;
     }
 
-    public setTime(initialSeconds: number): void {
+    public setTime(initialSeconds: number, incrementSeconds: number = this.incrementSeconds): void {
         this.pause();
         this.initialTime = initialSeconds;
+        this.incrementSeconds = initialSeconds <= 0 ? 0 : Math.max(0, incrementSeconds);
         this.whiteTime = initialSeconds;
         this.blackTime = initialSeconds;
         this.activePlayer = "w";
@@ -33,8 +36,19 @@ export class ChessClock {
         }
     }
 
+    public addIncrement(player: string): void {
+        if (this.initialTime <= 0 || this.incrementSeconds <= 0) return;
+        if (player === "w") {
+            this.whiteTime += this.incrementSeconds;
+            if (this.whiteTime > 30) this.lowTimeWarningWhite = false;
+        } else {
+            this.blackTime += this.incrementSeconds;
+            if (this.blackTime > 30) this.lowTimeWarningBlack = false;
+        }
+    }
+
     public start(): void {
-        if (this.initialTime <= 0) return; // Unlimited mode
+        if (this.initialTime <= 0) return;
         if (this.isRunning) return;
 
         this.isRunning = true;
@@ -81,7 +95,11 @@ export class ChessClock {
         this.isRunning = false;
     }
 
-    public switchTurn(turnPlayer: string): void {
+    public switchTurn(turnPlayer: string, applyIncrementToPrev = false): void {
+        if (applyIncrementToPrev && this.isRunning) {
+            const prevPlayer = turnPlayer === "w" ? "b" : "w";
+            this.addIncrement(prevPlayer);
+        }
         this.activePlayer = turnPlayer;
         this.lastTimestamp = Date.now();
         if (this.onTick) {
@@ -95,5 +113,19 @@ export class ChessClock {
         const s = Math.floor(seconds % 60);
         const sStr = s < 10 ? `0${s}` : `${s}`;
         return `${m}:${sStr}`;
+    }
+
+    public static parseControl(value: string): { seconds: number; increment: number } {
+        if (value.includes("+")) {
+            const [secStr, incStr] = value.split("+");
+            return {
+                seconds: Math.max(0, parseInt(secStr, 10) || 0),
+                increment: Math.max(0, parseInt(incStr, 10) || 0)
+            };
+        }
+        return {
+            seconds: Math.max(0, parseInt(value, 10) || 0),
+            increment: 0
+        };
     }
 }

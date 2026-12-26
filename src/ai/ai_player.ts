@@ -129,7 +129,7 @@ export class AIPlayer {
         }
 
         const rootState = buildSearchState(game);
-        const searchDepth = Math.max(1, Math.min(2, profile.depth - 1));
+        const searchDepth = profile.depth >= 6 ? 3 : Math.max(1, Math.min(2, profile.depth - 1));
         let alpha = -Infinity;
         let beta = Infinity;
         let bestMove = legalMoves[0];
@@ -206,7 +206,8 @@ export class AIPlayer {
                 temp,
                 {
                     stockfishMoveTimeMs: profile.stockfishMoveTimeMs,
-                    stockfishSkillLevel: profile.stockfishSkillLevel
+                    stockfishSkillLevel: profile.stockfishSkillLevel,
+                    stockfishContempt: profile.stockfishContempt
                 }
             );
             if (maiaMove && maiaMove.piece && maiaMove.destination) {
@@ -216,5 +217,20 @@ export class AIPlayer {
             console.warn("Maia engine fallback to local search:", err);
         }
         return this.findBestMove(game, aiColour, botKey, true);
+    }
+
+    public static async analyzePosition(game: ChessGame, moveTimeMs = 1800) {
+        const sfAnalysis = await maiaEngine.analyzeWithStockfish(game, moveTimeMs, 20, 0);
+        if (sfAnalysis && sfAnalysis.move) return sfAnalysis;
+
+        const fallbackMove = this.findBestMove(game, game.getTurnPlayer(), "bot_3000", true);
+        return {
+            move: fallbackMove,
+            scoreCp: this.evaluateBoard(game.boardState),
+            mateIn: null,
+            depth: 2,
+            pv: fallbackMove?.uci ? [fallbackMove.uci] : [],
+            source: "fallback" as const
+        };
     }
 }

@@ -226,6 +226,47 @@ export function generateSearchLegalMoves(state: SearchState, colour: string): Se
     return legal;
 }
 
+function generateCaptureMoves(state: SearchState, colour: string): SearchMove[] {
+    return generateSearchLegalMoves(state, colour).filter(m => m.captureVal > 0 || Boolean(m.promo));
+}
+
+function quiescenceSearch(
+    state: SearchState,
+    alpha: number,
+    beta: number,
+    isMaximizing: boolean,
+    turnColour: string,
+    enemyColour: string,
+    qDepth: number
+): number {
+    const standPat = evaluateGrid(state.board);
+    if (qDepth === 0) return standPat;
+
+    if (isMaximizing) {
+        if (standPat >= beta) return beta;
+        if (standPat > alpha) alpha = standPat;
+        const captures = generateCaptureMoves(state, turnColour);
+        for (const move of captures) {
+            const nextState = applySearchMove(state, move);
+            const score = quiescenceSearch(nextState, alpha, beta, false, enemyColour, turnColour, qDepth - 1);
+            if (score >= beta) return beta;
+            if (score > alpha) alpha = score;
+        }
+        return alpha;
+    }
+
+    if (standPat <= alpha) return alpha;
+    if (standPat < beta) beta = standPat;
+    const captures = generateCaptureMoves(state, turnColour);
+    for (const move of captures) {
+        const nextState = applySearchMove(state, move);
+        const score = quiescenceSearch(nextState, alpha, beta, true, enemyColour, turnColour, qDepth - 1);
+        if (score <= alpha) return alpha;
+        if (score < beta) beta = score;
+    }
+    return beta;
+}
+
 export function alphaBetaSearch(
     state: SearchState,
     depth: number,
@@ -236,7 +277,7 @@ export function alphaBetaSearch(
     enemyColour: string
 ): number {
     if (depth === 0) {
-        return evaluateGrid(state.board);
+        return quiescenceSearch(state, alpha, beta, isMaximizing, turnColour, enemyColour, 3);
     }
 
     const legalMoves = generateSearchLegalMoves(state, turnColour);

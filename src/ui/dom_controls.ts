@@ -1,5 +1,7 @@
 import type { WebChessGame } from "./web_chess_game.js";
 import { GameMode } from "./storage.js";
+import { ChessClock } from "../core/chess_clock.js";
+import { openFenPgnModal, openPuzzlesModal, openStatsModal, bindExtraModals } from "./modals_panel.js";
 
 function openCustomTimeModal(): void {
     const modal = document.getElementById("modal-custom-time");
@@ -24,6 +26,18 @@ export function bindDOMControls(controller: WebChessGame): void {
 
     const btnHint = document.getElementById("btn-hint");
     if (btnHint) btnHint.addEventListener("click", () => controller.showHint());
+
+    const btnAnalyze = document.getElementById("btn-analyze");
+    if (btnAnalyze) btnAnalyze.addEventListener("click", () => controller.analyzePosition());
+
+    const btnFen = document.getElementById("btn-fen");
+    if (btnFen) btnFen.addEventListener("click", () => openFenPgnModal(controller));
+
+    const btnPuzzles = document.getElementById("btn-puzzles");
+    if (btnPuzzles) btnPuzzles.addEventListener("click", () => openPuzzlesModal(controller));
+
+    const btnStats = document.getElementById("btn-stats");
+    if (btnStats) btnStats.addEventListener("click", () => openStatsModal());
 
     const btnAutoFlip = document.getElementById("btn-autoflip");
     if (btnAutoFlip) {
@@ -113,6 +127,7 @@ export function bindDOMControls(controller: WebChessGame): void {
     const selectMode = document.getElementById("select-mode") as HTMLSelectElement | null;
     if (selectMode) {
         selectMode.addEventListener("change", () => {
+            controller.exitPuzzleMode(true);
             controller.gameMode = selectMode.value as GameMode;
             if (controller.gameMode === "freeform") {
                 controller.enterFreeformMode();
@@ -134,14 +149,37 @@ export function bindDOMControls(controller: WebChessGame): void {
         });
     }
 
+    const selectBotWhite = document.getElementById("select-bot-white") as HTMLSelectElement | null;
+    if (selectBotWhite) {
+        selectBotWhite.addEventListener("change", () => {
+            controller.whiteBotDifficulty = selectBotWhite.value;
+            controller.updatePlayerLabels();
+        });
+    }
+
+    const selectBotBlack = document.getElementById("select-bot-black") as HTMLSelectElement | null;
+    if (selectBotBlack) {
+        selectBotBlack.addEventListener("change", () => {
+            controller.blackBotDifficulty = selectBotBlack.value;
+            controller.updatePlayerLabels();
+        });
+    }
+
+    const btnBvbToggle = document.getElementById("btn-bvb-toggle");
+    if (btnBvbToggle) {
+        btnBvbToggle.addEventListener("click", () => {
+            controller.toggleBotVsBotPause();
+        });
+    }
+
     const selectTime = document.getElementById("select-time") as HTMLSelectElement | null;
     if (selectTime) {
         selectTime.addEventListener("change", () => {
             if (selectTime.value === "custom") {
                 openCustomTimeModal();
             } else {
-                const seconds = parseInt(selectTime.value, 10);
-                controller.clock.setTime(seconds);
+                const { seconds, increment } = ChessClock.parseControl(selectTime.value);
+                controller.clock.setTime(seconds, increment);
                 controller.newGame();
             }
         });
@@ -181,12 +219,10 @@ export function bindDOMControls(controller: WebChessGame): void {
         const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
         if (tag === "input" || tag === "select" || tag === "textarea") return;
 
-        const customModal = document.getElementById("modal-custom-time");
-        const drawModal = document.getElementById("modal-draw-offer");
-        if ((customModal && customModal.style.display === "flex") ||
-            (drawModal && drawModal.style.display === "flex")) {
-            return;
-        }
+        const anyOpenModal = ["modal-custom-time", "modal-draw-offer", "modal-fen-pgn", "modal-puzzles", "modal-stats"]
+            .some(id => document.getElementById(id)?.style.display === "flex");
+        if (anyOpenModal) return;
+
         if (controller.getTotalPlies() === 0) return;
 
         if (e.key === "ArrowLeft") {
@@ -204,23 +240,26 @@ export function bindDOMControls(controller: WebChessGame): void {
         }
     });
 
-    // Custom time modal controls
+    // Custom time modal controls (minutes + Fisher increment)
     const modal = document.getElementById("modal-custom-time");
     const btnCustomSet = document.getElementById("btn-custom-set");
     const btnCustomCancel = document.getElementById("btn-custom-cancel");
     const inputCustomMins = document.getElementById("input-custom-minutes") as HTMLInputElement | null;
+    const inputCustomInc = document.getElementById("input-custom-increment") as HTMLInputElement | null;
 
     if (btnCustomSet) {
         btnCustomSet.addEventListener("click", () => {
             const mins = inputCustomMins ? parseInt(inputCustomMins.value, 10) : 10;
+            const inc = inputCustomInc ? parseInt(inputCustomInc.value, 10) : 0;
             const validMins = Math.max(1, Math.min(180, isNaN(mins) ? 10 : mins));
+            const validInc = Math.max(0, Math.min(60, isNaN(inc) ? 0 : inc));
 
             if (selectTime) {
                 const customOption = selectTime.querySelector("option[value='custom']");
-                if (customOption) customOption.textContent = `Custom (${validMins} min)`;
+                if (customOption) customOption.textContent = validInc > 0 ? `Custom (${validMins}+${validInc})` : `Custom (${validMins} min)`;
             }
 
-            controller.clock.setTime(validMins * 60);
+            controller.clock.setTime(validMins * 60, validInc);
             if (modal) modal.style.display = "none";
             controller.newGame();
         });
@@ -230,12 +269,9 @@ export function bindDOMControls(controller: WebChessGame): void {
         btnCustomCancel.addEventListener("click", () => {
             if (modal) modal.style.display = "none";
             if (selectTime) {
-                const currentSec = controller.clock.initialTime;
-                if ([180, 300, 600, 900, 0].includes(currentSec)) {
-                    selectTime.value = currentSec.toString();
-                } else {
-                    selectTime.value = "custom";
-                }
+                const cur = `${controller.clock.initialTime}+${controller.clock.incrementSeconds}`;
+                const matching = Array.from(selectTime.options).find(o => o.value === cur || o.value === String(controller.clock.initialTime));
+                selectTime.value = matching ? matching.value : "custom";
             }
         });
     }
@@ -249,5 +285,6 @@ export function bindDOMControls(controller: WebChessGame): void {
     const btnCopyPgn = document.getElementById("btn-copy-pgn");
     if (btnCopyPgn) btnCopyPgn.addEventListener("click", () => controller.copyPGN());
 
+    bindExtraModals(controller);
     controller.updateUndoRedoButtons();
 }

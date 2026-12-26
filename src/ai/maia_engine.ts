@@ -8,7 +8,7 @@ import {
   decodePolicyOutput,
 } from "./maia_policy.js";
 
-export const CACHE_NAME = "chess-offline-cache-v9";
+export const CACHE_NAME = "chess-offline-cache-v10";
 
 declare global {
   interface Window {
@@ -19,6 +19,18 @@ declare global {
 export interface PredictMoveOptions {
   stockfishMoveTimeMs?: number;
   stockfishSkillLevel?: number;
+  stockfishContempt?: number;
+}
+
+export interface EngineAnalysisResult {
+  move: UciMoveOption | null;
+  /** Centipawn score from White's perspective */
+  scoreCp: number | null;
+  /** Forced mate distance from White's perspective (+N White mates, -N Black mates) */
+  mateIn: number | null;
+  depth: number;
+  pv: string[];
+  source: "stockfish" | "fallback";
 }
 
 export class MaiaEngine {
@@ -28,6 +40,8 @@ export class MaiaEngine {
   private stockfishReady = false;
   private stockfishReadyPromise: Promise<boolean> | null = null;
   private stockfishSkill: number | null = null;
+  private stockfishContempt: number | null = null;
+  private activeRequestChain: Promise<unknown> = Promise.resolve();
 
   private getOrtRuntime(): any | null {
     if (typeof window !== "undefined" && window.ort) {
@@ -64,7 +78,7 @@ export class MaiaEngine {
           resolve(ok);
         };
 
-        const initTimer = setTimeout(() => finish(false), 5000);
+        const initTimer = setTimeout(() => finish(false), 6000);
 
         const onInitMessage = (e: MessageEvent) => {
           const msg = String(e.data);
@@ -90,6 +104,12 @@ export class MaiaEngine {
     });
 
     return this.stockfishReadyPromise;
+  }
+
+  private enqueueStockfish<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.activeRequestChain.then(task, task);
+    this.activeRequestChain = next.catch(() => {});
+    return next;
   }
 
   async loadModel(rating: string): Promise<any> {
@@ -216,70 +236,124 @@ export class MaiaEngine {
     return list;
   }
 
-  async predictStockfish(
+  async analyzeWithStockfish(
     game: ChessGame,
-    moveTimeMs = 900,
-    skillLevel = 20
-  ): Promise<UciMoveOption | null> {
+    moveTimeMs = 1500,
+    skillLevel = 20,
+    contempt = 20
+  ): Promise<EngineAnalysisResult | null> {
     const legalMoves = this.getLegalUciMoves(game);
     if (legalMoves.length === 0) return null;
 
-    const ready = await this.ensureStockfish();
-    const worker = this.stockfishWorker;
-    if (!ready || !worker) return null;
+    return this.enqueueStockfish(async () => {
+      const ready = await this.ensureStockfish();
+      const worker = this.stockfishWorker;
+      if (!ready || !worker) return null;
 
-    const clampedSkill = Math.max(0, Math.min(20, Math.round(skillLevel)));
-    if (this.stockfishSkill !== clampedSkill) {
-      worker.postMessage(`setoption name Skill Level value ${clampedSkill}`);
-      this.stockfishSkill = clampedSkill;
-    }
+      const clampedSkill = Math.max(0, Math.min(20, Math.round(skillLevel)));
+      if (this.stockfishSkill !== clampedSkill) {
+        worker.postMessage(`setoption name Skill Level value ${clampedSkill}`);
+        this.stockfishSkill = clampedSkill;
+      }
 
-    const fen = game.toFEN
-      ? game.toFEN()
-      : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+      const clampedContempt = Math.max(-100, Math.min(100, Math.round(contempt)));
+      if (this.stockfishContempt !== clampedContempt) {
+        worker.postMessage(`setoption name Contempt value ${clampedContempt}`);
+        this.stockfishContempt = clampedContempt;
+      }
 
-    return new Promise<UciMoveOption | null>((resolve) => {
-      let settled = false;
-      let timeoutId: ReturnType<typeof setTimeout> | null = null;
+      const fen = game.toFEN
+        ? game.toFEN()
+        : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+      const turnIsBlack = game.getTurnPlayer() === "b";
 
-      const finish = (move: UciMoveOption | null) => {
-        if (settled) return;
-        settled = true;
-        if (timeoutId !== null) {
-          clearTimeout(timeoutId);
-          timeoutId = null;
-        }
-        worker.removeEventListener("message", handler);
-        resolve(move);
-      };
+      return new Promise<EngineAnalysisResult | null>((resolve) => {
+        let settled = false;
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let scoreCp: number | null = null;
+        let mateIn: number | null = null;
+        let depth = 0;
+        let pv: string[] = [];
 
-      const handler = (e: MessageEvent) => {
-        const msg = String(e.data);
-        if (!msg.startsWith("bestmove")) return;
+        const finish = (result: EngineAnalysisResult | null) => {
+          if (settled) return;
+          settled = true;
+          if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+            timeoutId = null;
+          }
+          worker.removeEventListener("message", handler);
+          resolve(result);
+        };
 
-        const parts = msg.trim().split(/\s+/);
-        const bestUci = parts[1];
-        if (!bestUci || bestUci === "(none)" || bestUci.length < 4) {
+        const handler = (e: MessageEvent) => {
+          const msg = String(e.data);
+          if (msg.startsWith("info ") && msg.includes(" score ")) {
+            const depthMatch = msg.match(/\bdepth\s+(\d+)/);
+            if (depthMatch) depth = parseInt(depthMatch[1], 10);
+
+            const cpMatch = msg.match(/\bscore\s+cp\s+(-?\d+)/);
+            const mateMatch = msg.match(/\bscore\s+mate\s+(-?\d+)/);
+            if (mateMatch) {
+              const rawMate = parseInt(mateMatch[1], 10);
+              mateIn = turnIsBlack ? -rawMate : rawMate;
+              scoreCp = mateIn > 0 ? 15000 - Math.abs(mateIn) : -15000 + Math.abs(mateIn);
+            } else if (cpMatch) {
+              const rawCp = parseInt(cpMatch[1], 10);
+              mateIn = null;
+              scoreCp = turnIsBlack ? -rawCp : rawCp;
+            }
+
+            const pvIdx = msg.indexOf(" pv ");
+            if (pvIdx !== -1) {
+              pv = msg.slice(pvIdx + 4).trim().split(/\s+/).slice(0, 6);
+            }
+            return;
+          }
+
+          if (!msg.startsWith("bestmove")) return;
+
+          const parts = msg.trim().split(/\s+/);
+          const bestUci = parts[1];
+          if (!bestUci || bestUci === "(none)" || bestUci.length < 4) {
+            finish(null);
+            return;
+          }
+
+          const matched =
+            legalMoves.find(m => m.uci === bestUci) ||
+            legalMoves.find(m => m.uci.startsWith(bestUci.slice(0, 4))) ||
+            null;
+          finish({
+            move: matched,
+            scoreCp,
+            mateIn,
+            depth,
+            pv,
+            source: "stockfish"
+          });
+        };
+
+        timeoutId = setTimeout(() => {
+          worker.postMessage("stop");
           finish(null);
-          return;
-        }
+        }, moveTimeMs + 2500);
 
-        const matched =
-          legalMoves.find(m => m.uci === bestUci) ||
-          legalMoves.find(m => m.uci.startsWith(bestUci.slice(0, 4))) ||
-          null;
-        finish(matched);
-      };
-
-      timeoutId = setTimeout(() => {
-        worker.postMessage("stop");
-        finish(null);
-      }, moveTimeMs + 1500);
-
-      worker.addEventListener("message", handler);
-      worker.postMessage("position fen " + fen);
-      worker.postMessage("go movetime " + moveTimeMs);
+        worker.addEventListener("message", handler);
+        worker.postMessage("position fen " + fen);
+        worker.postMessage("go movetime " + moveTimeMs);
+      });
     });
+  }
+
+  async predictStockfish(
+    game: ChessGame,
+    moveTimeMs = 900,
+    skillLevel = 20,
+    contempt = 20
+  ): Promise<UciMoveOption | null> {
+    const res = await this.analyzeWithStockfish(game, moveTimeMs, skillLevel, contempt);
+    return res?.move ?? null;
   }
 
   async predictMove(
@@ -296,7 +370,8 @@ export class MaiaEngine {
         const sfMove = await this.predictStockfish(
           game,
           options?.stockfishMoveTimeMs ?? 900,
-          options?.stockfishSkillLevel ?? 20
+          options?.stockfishSkillLevel ?? 20,
+          options?.stockfishContempt ?? 20
         );
         if (sfMove) return sfMove;
       } catch (e) {
