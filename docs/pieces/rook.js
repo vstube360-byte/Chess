@@ -1,5 +1,5 @@
-import { Piece } from "../piece.js";
-import { BoardPosition } from '../board_position.js';
+import { Piece } from "../core/piece.js";
+import { BoardPosition } from '../core/board_position.js';
 export class Rook extends Piece {
     constructor(game, colour, i, j) {
         super(game, colour, "rook", i, j);

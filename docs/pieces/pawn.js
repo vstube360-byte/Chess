@@ -1,4 +1,4 @@
-import { Piece } from "../piece.js";
+import { Piece } from "../core/piece.js";
 import { EmptyPiece } from './empty_piece.js';
 import { Bishop } from './bishop.js';
 import { Knight } from './knight.js';

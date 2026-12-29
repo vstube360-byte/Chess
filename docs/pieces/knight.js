@@ -1,4 +1,4 @@
-import { Piece } from "../piece.js";
+import { Piece } from "../core/piece.js";
 export class Knight extends Piece {
     constructor(game, colour, i, j) {
         super(game, colour, "knight", i, j);

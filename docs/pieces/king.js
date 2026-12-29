@@ -1,9 +1,8 @@
-import { Piece } from "../piece.js";
+import { Piece } from "../core/piece.js";
 import { Rook } from './rook.js';
 import { EmptyPiece } from './empty_piece.js';
-import { BoardPosition } from '../board_position.js';
-import { AnalysisBoard } from '../analysis_board.js';
-
+import { BoardPosition } from '../core/board_position.js';
+import { AnalysisBoard } from '../core/analysis_board.js';
 export class King extends Piece {
     constructor(game, colour, i, j) {
         super(game, colour, "king", i, j);
@@ -52,7 +51,6 @@ export class King extends Piece {
             const sq1Empty = this.boardState[this.i][1] instanceof EmptyPiece;
             const sq2Empty = this.boardState[this.i][2] instanceof EmptyPiece;
             const sq3Empty = this.boardState[this.i][3] instanceof EmptyPiece;
-
             if (sq1Empty && sq2Empty && sq3Empty) {
                 const analysis = new AnalysisBoard(this.boardState, this.colour);
                 // King cannot castle out of check (col 4) or through check (col 3)
@@ -69,7 +67,6 @@ export class King extends Piece {
             // FIDE: squares f, g (5, 6) must both be empty
             const sq5Empty = this.boardState[this.i][5] instanceof EmptyPiece;
             const sq6Empty = this.boardState[this.i][6] instanceof EmptyPiece;
-
             if (sq5Empty && sq6Empty) {
                 const analysis = new AnalysisBoard(this.boardState, this.colour);
                 // King cannot castle out of check (col 4) or through check (col 5)
