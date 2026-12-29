@@ -1,4 +1,5 @@
 import { ChessGame } from "../core/chess_game.js";
+import { BoardPosition } from "../core/board_position.js";
 import { CHESS_PUZZLES, ChessPuzzle } from "../core/puzzles.js";
 import { loadPuzzleProgress, savePuzzleProgress } from "./storage.js";
 import type { WebChessGame } from "./web_chess_game.js";
@@ -84,7 +85,7 @@ export class PuzzleController {
         const toI = 8 - parseInt(expected[3], 10);
         const piece = this.controller.game.boardState[fromI]?.[fromJ];
         if (piece && piece.name !== "empty") {
-            this.controller.boardElement.showHint(piece, { i: toI, j: toJ } as any);
+            this.controller.boardElement.showHint(piece, new BoardPosition(toI, toJ));
         }
         this.message = `Hint: ${this.activePuzzle.hint}`;
         this.controller.updateStatusBar();

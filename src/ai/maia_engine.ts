@@ -8,7 +8,7 @@ import {
   decodePolicyOutput,
 } from "./maia_policy.js";
 
-export const CACHE_NAME = "chess-offline-cache-v10";
+export const CACHE_NAME = "chess-offline-cache-v11";
 
 declare global {
   interface Window {

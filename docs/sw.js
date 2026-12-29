@@ -1,4 +1,4 @@
-const CACHE_NAME = "chess-offline-cache-v10";
+const CACHE_NAME = "chess-offline-cache-v11";
 
 const PRECACHE_ASSETS = [
     "./",
@@ -72,6 +72,18 @@ const PRECACHE_ASSETS = [
     "./models/maia-1900.onnx"
 ];
 
+function isHeavyImmutableAsset(pathname) {
+    return (
+        pathname.endsWith(".onnx") ||
+        pathname.endsWith(".wasm") ||
+        pathname.endsWith(".png") ||
+        pathname.endsWith(".svg") ||
+        pathname.endsWith("/stockfish.js") ||
+        pathname.endsWith("/ort.min.js") ||
+        pathname.endsWith(".mjs")
+    );
+}
+
 self.addEventListener("install", (event) => {
     self.skipWaiting();
     event.waitUntil(
@@ -86,7 +98,7 @@ self.addEventListener("install", (event) => {
                                 await cache.put(url, response);
                             }
                         }
-                    } catch (e) {
+                    } catch {
                         // Ignore individual asset error during install
                     }
                 })
@@ -113,43 +125,38 @@ self.addEventListener("fetch", (event) => {
     const req = event.request;
     if (req.method !== "GET") return;
 
+    const url = new URL(req.url);
+    if (url.origin !== self.location.origin) return;
+
     event.respondWith(
         caches.open(CACHE_NAME).then(async (cache) => {
-            const cachedResponse = await cache.match(req, { ignoreSearch: true });
-            if (cachedResponse) {
-                const url = req.url;
-                if (
-                    url.endsWith(".onnx") ||
-                    url.endsWith(".wasm") ||
-                    url.endsWith(".png") ||
-                    url.endsWith(".svg") ||
-                    url.endsWith("stockfish.js") ||
-                    url.endsWith("ort.min.js")
-                ) {
-                    return cachedResponse;
-                }
+            // Heavy binary/image/vendor assets: cache-first for fast offline loading
+            if (isHeavyImmutableAsset(url.pathname)) {
+                const cached = await cache.match(req, { ignoreSearch: true });
+                if (cached) return cached;
 
-                fetch(req).then((networkResponse) => {
-                    if (networkResponse && networkResponse.ok) {
-                        cache.put(req, networkResponse.clone());
-                    }
-                }).catch(() => {});
-
-                return cachedResponse;
-            }
-
-            try {
                 const networkResponse = await fetch(req);
                 if (networkResponse && networkResponse.ok) {
                     cache.put(req, networkResponse.clone());
                 }
                 return networkResponse;
-            } catch (err) {
+            }
+
+            // App code (HTML, JS, CSS, JSON): network-first so updates never get stuck behind stale caches
+            try {
+                const networkResponse = await fetch(req, { cache: "no-cache" });
+                if (networkResponse && networkResponse.ok) {
+                    cache.put(req, networkResponse.clone());
+                }
+                return networkResponse;
+            } catch {
+                const cached = await cache.match(req, { ignoreSearch: true });
+                if (cached) return cached;
                 if (req.mode === "navigate") {
                     const fallback = await cache.match("./index.html");
                     if (fallback) return fallback;
                 }
-                throw err;
+                throw new Error("Offline and not cached: " + req.url);
             }
         })
     );

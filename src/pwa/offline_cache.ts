@@ -1,6 +1,6 @@
 import { maiaEngine, CACHE_NAME } from "../ai/maia_engine.js";
 
-const OFFLINE_FLAG_KEY = "chess_offline_complete_v10";
+const OFFLINE_FLAG_KEY = "chess_offline_complete_v11";
 
 export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./index.html", label: "App Shell" },

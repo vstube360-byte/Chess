@@ -4,8 +4,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "tsc && node --check server.js",
-    "lint": "tsc --noEmit && node --check server.js"
+    "build": "tsc && node scripts/sync-ort.js && node --check server.js",
+    "lint": "tsc --noEmit && node --check server.js && node --check scripts/sync-ort.js"
   },
   "dependencies": {
     "express": "^5.3.0",
