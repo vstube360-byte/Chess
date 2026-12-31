@@ -404,7 +404,13 @@ export function renderNotationList(
     }
 
     if (activeRowEl) {
-        activeRowEl.scrollIntoView({ block: "nearest" });
+        const rowRect = activeRowEl.getBoundingClientRect();
+        const listRect = listEl.getBoundingClientRect();
+        if (rowRect.top < listRect.top) {
+            listEl.scrollTop -= listRect.top - rowRect.top;
+        } else if (rowRect.bottom > listRect.bottom) {
+            listEl.scrollTop += rowRect.bottom - listRect.bottom;
+        }
     } else {
         listEl.scrollTop = listEl.scrollHeight;
     }
