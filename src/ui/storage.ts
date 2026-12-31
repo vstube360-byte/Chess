@@ -1,6 +1,6 @@
 import { GameSnapshot } from "../core/chess_game.js";
 
-export type GameMode = "pass_and_play" | "vs_bot_white" | "vs_bot_black" | "bot_vs_bot" | "freeform";
+export type GameMode = "pass_and_play" | "vs_bot_white" | "vs_bot_black" | "bot_vs_bot" | "lan_multiplayer" | "freeform";
 export type MoveQuality = "best" | "good" | "inaccuracy" | "mistake" | "blunder";
 
 export interface MoveQualityRecord {

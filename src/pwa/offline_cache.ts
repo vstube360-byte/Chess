@@ -1,6 +1,6 @@
 import { maiaEngine, CACHE_NAME } from "../ai/maia_engine.js";
 
-const OFFLINE_FLAG_KEY = "chess_offline_complete_v11";
+const OFFLINE_FLAG_KEY = "chess_offline_complete_v12";
 
 export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./index.html", label: "App Shell" },
@@ -35,11 +35,21 @@ export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./ai/maia_policy.js", label: "Maia Policy Encoder" },
     { url: "./ai/opening_book.js", label: "Opening Book" },
     { url: "./ai/search_engine.js", label: "Search Engine" },
+    { url: "./lan/codec.js", label: "LAN Signal Codec" },
+    { url: "./lan/file_storage.js", label: "LAN File Storage" },
+    { url: "./lan/file_transfer.js", label: "LAN File Transfer" },
+    { url: "./lan/keep_alive.js", label: "LAN Keep-Alive" },
+    { url: "./lan/lan_bridge.js", label: "LanBridge Mesh Engine" },
+    { url: "./lan/signaling.js", label: "LAN Signaling Hub" },
+    { url: "./lan/storage.js", label: "LAN Pairing Storage" },
+    { url: "./lan/types.js", label: "LAN Types" },
     { url: "./ui/board_element.js", label: "Board Renderer" },
     { url: "./ui/dom_controls.js", label: "DOM Controls" },
     { url: "./ui/end_card.js", label: "Game End Dialog" },
     { url: "./ui/freeform_editor.js", label: "Freeform Editor" },
     { url: "./ui/hud_renderer.js", label: "HUD Renderer" },
+    { url: "./ui/lan_controller.js", label: "LAN Match Controller" },
+    { url: "./ui/lan_panel.js", label: "LAN Panel UI" },
     { url: "./ui/modals_panel.js", label: "Modals Manager" },
     { url: "./ui/promotion_card.js", label: "Promotion Dialog" },
     { url: "./ui/puzzle_mode.js", label: "Puzzle Mode" },
@@ -47,6 +57,9 @@ export const OFFLINE_ASSETS: { url: string; label: string }[] = [
     { url: "./ui/storage.js", label: "Local Storage" },
     { url: "./ui/web_chess_game.js", label: "Game Controller" },
     { url: "./pwa/offline_cache.js", label: "Offline Cache Manager" },
+    { url: "./vendor/pako.min.js", label: "Pako Zlib Compression" },
+    { url: "./vendor/qrcode.js", label: "QR Generator" },
+    { url: "./vendor/jsQR.js", label: "QR Scanner" },
     { url: "./assets/bishop_b.png", label: "Piece Assets" },
     { url: "./assets/bishop_w.png", label: "Piece Assets" },
     { url: "./assets/king_b.png", label: "Piece Assets" },

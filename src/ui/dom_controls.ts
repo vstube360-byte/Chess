@@ -133,6 +133,18 @@ export function bindDOMControls(controller: WebChessGame): void {
                 controller.enterFreeformMode();
                 return;
             }
+            if (controller.gameMode === "lan_multiplayer") {
+                controller.cancelPendingAI();
+                controller.syncModePanels();
+                controller.updateClockVisibility();
+                controller.lanController.applyBoardOrientation();
+                controller.refresh();
+                controller.lanPanel.render();
+                if (!controller.lanController.getPrimaryPeer()) {
+                    controller.lanPanel.openModal();
+                }
+                return;
+            }
             controller.syncModePanels();
             controller.updateClockVisibility();
             controller.newGame();
@@ -219,7 +231,7 @@ export function bindDOMControls(controller: WebChessGame): void {
         const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
         if (tag === "input" || tag === "select" || tag === "textarea") return;
 
-        const anyOpenModal = ["modal-custom-time", "modal-draw-offer", "modal-fen-pgn", "modal-puzzles", "modal-stats"]
+        const anyOpenModal = ["modal-custom-time", "modal-draw-offer", "modal-fen-pgn", "modal-puzzles", "modal-stats", "modal-lan-bridge"]
             .some(id => document.getElementById(id)?.style.display === "flex");
         if (anyOpenModal) return;
 

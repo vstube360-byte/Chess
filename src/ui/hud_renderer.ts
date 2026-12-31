@@ -97,6 +97,7 @@ export function renderClockVisibility(gameMode: GameMode, initialTime: number): 
 export function renderModePanels(gameMode: GameMode): void {
     const isFreeform = gameMode === "freeform";
     const isBotVsBot = gameMode === "bot_vs_bot";
+    const isLan = gameMode === "lan_multiplayer";
     const editorPlayModeEl = document.getElementById("select-editor-playmode") as HTMLSelectElement | null;
     const effectiveMode = isFreeform && editorPlayModeEl ? editorPlayModeEl.value : gameMode;
     const isSingleBot = effectiveMode.startsWith("vs_bot");
@@ -107,6 +108,7 @@ export function renderModePanels(gameMode: GameMode): void {
     const rowBotVsBotCtrl = document.getElementById("row-bot-vs-bot-controls");
     const rowTime = document.getElementById("row-time");
     const freeformCard = document.getElementById("freeform-card");
+    const lanCard = document.getElementById("lan-card");
     const historyCard = document.getElementById("history-card");
 
     if (rowDifficulty) rowDifficulty.style.display = isSingleBot ? "flex" : "none";
@@ -115,6 +117,7 @@ export function renderModePanels(gameMode: GameMode): void {
     if (rowBotVsBotCtrl) rowBotVsBotCtrl.style.display = isBotVsBot ? "flex" : "none";
     if (rowTime) rowTime.style.display = (isFreeform || isBotVsBot) ? "none" : "flex";
     if (freeformCard) freeformCard.style.display = isFreeform ? "flex" : "none";
+    if (lanCard) lanCard.style.display = isLan ? "flex" : "none";
     if (historyCard) historyCard.style.display = isFreeform ? "none" : "flex";
 }
 
@@ -196,7 +199,8 @@ export function renderPlayerLabels(
     aiDifficulty: string,
     isFlipped: boolean,
     whiteBotDifficulty = "bot_2200",
-    blackBotDifficulty = "bot_3000"
+    blackBotDifficulty = "bot_3000",
+    lanLabels?: { myName: string; opponentName: string; seat: "w" | "b" | "spectator" }
 ): void {
     const topNameEl = document.getElementById("top-player-name");
     const bottomNameEl = document.getElementById("bottom-player-name");
@@ -220,6 +224,17 @@ export function renderPlayerLabels(
         const bProf = AIPlayer.getProfile(blackBotDifficulty);
         topLabel = isFlipped ? `${wProf.name} (${wProf.elo})` : `${bProf.name} (${bProf.elo})`;
         bottomLabel = isFlipped ? `${bProf.name} (${bProf.elo})` : `${wProf.name} (${wProf.elo})`;
+    } else if (gameMode === "lan_multiplayer" && lanLabels) {
+        if (lanLabels.seat === "spectator") {
+            topLabel = isFlipped ? "White (LAN)" : "Black (LAN)";
+            bottomLabel = isFlipped ? "Black (LAN)" : "White (LAN)";
+        } else {
+            const myText = `${lanLabels.myName} (${lanLabels.seat === "w" ? "White" : "Black"})`;
+            const oppText = `${lanLabels.opponentName} (${lanLabels.seat === "w" ? "Black" : "White"})`;
+            const iAmTop = (lanLabels.seat === "w" && isFlipped) || (lanLabels.seat === "b" && !isFlipped);
+            topLabel = iAmTop ? myText : oppText;
+            bottomLabel = iAmTop ? oppText : myText;
+        }
     }
 
     if (topNameEl) topNameEl.innerText = topLabel;
@@ -432,6 +447,7 @@ export interface StatusBarContext {
     editorTool: "move" | "erase" | "place";
     editorPalettePiece: { name: string; colour: string } | null;
     hasEditorSelection: boolean;
+    lanStatusText?: string | null;
 }
 
 export function renderStatusBar(ctx: StatusBarContext): void {
@@ -534,6 +550,9 @@ export function renderStatusBar(ctx: StatusBarContext): void {
             if (king.threatened) {
                 statusEl.innerText = `${turn} is in check!`;
                 statusEl.className = "status-bar check";
+            } else if (ctx.gameMode === "lan_multiplayer" && ctx.lanStatusText) {
+                statusEl.innerText = ctx.lanStatusText;
+                statusEl.className = "status-bar";
             } else {
                 statusEl.innerText = `${turn} to move`;
                 statusEl.className = "status-bar";
@@ -559,6 +578,12 @@ export function buildFullPGN(controller: WebChessGame): string {
         const pb = AIPlayer.getProfile(controller.blackBotDifficulty);
         whiteName = `${pw.name} (${pw.elo})`;
         blackName = `${pb.name} (${pb.elo})`;
+    } else if (controller.gameMode === "lan_multiplayer") {
+        const seat = controller.lanController.getLocalSeat();
+        const myName = controller.lanController.bridge.profile.displayName;
+        const oppName = controller.lanController.getOpponentName();
+        whiteName = seat === "w" ? myName : oppName;
+        blackName = seat === "b" ? myName : oppName;
     }
 
     let result = "*";

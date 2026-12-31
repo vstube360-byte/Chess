@@ -1,4 +1,4 @@
-const CACHE_NAME = "chess-offline-cache-v11";
+const CACHE_NAME = "chess-offline-cache-v12";
 
 const PRECACHE_ASSETS = [
     "./",
@@ -10,6 +10,9 @@ const PRECACHE_ASSETS = [
     "./ort.min.js",
     "./ort-wasm-simd-threaded.mjs",
     "./ort-wasm-simd-threaded.wasm",
+    "./vendor/pako.min.js",
+    "./vendor/qrcode.js",
+    "./vendor/jsQR.js",
     "./stockfish.js",
     "./main.js",
     "./core/analysis_board.js",
@@ -38,11 +41,21 @@ const PRECACHE_ASSETS = [
     "./ai/maia_policy.js",
     "./ai/opening_book.js",
     "./ai/search_engine.js",
+    "./lan/codec.js",
+    "./lan/file_storage.js",
+    "./lan/file_transfer.js",
+    "./lan/keep_alive.js",
+    "./lan/lan_bridge.js",
+    "./lan/signaling.js",
+    "./lan/storage.js",
+    "./lan/types.js",
     "./ui/board_element.js",
     "./ui/dom_controls.js",
     "./ui/end_card.js",
     "./ui/freeform_editor.js",
     "./ui/hud_renderer.js",
+    "./ui/lan_controller.js",
+    "./ui/lan_panel.js",
     "./ui/modals_panel.js",
     "./ui/promotion_card.js",
     "./ui/puzzle_mode.js",
@@ -127,6 +140,7 @@ self.addEventListener("fetch", (event) => {
 
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
+    if (url.pathname.startsWith("/api/")) return;
 
     event.respondWith(
         caches.open(CACHE_NAME).then(async (cache) => {

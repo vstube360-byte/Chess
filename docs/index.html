@@ -126,6 +126,7 @@
                         <option value="vs_bot_white">Play vs Bot (You: White)</option>
                         <option value="vs_bot_black">Play vs Bot (You: Black)</option>
                         <option value="bot_vs_bot">Bot vs Bot (Watch)</option>
+                        <option value="lan_multiplayer">LAN Multiplayer (Wi-Fi P2P)</option>
                         <option value="freeform">Freeform / Setup Board</option>
                     </select>
                 </div>
@@ -223,6 +224,61 @@
                     <button type="button" class="theme-swatch" data-theme="purple" title="Royal Amethyst"></button>
                     <button type="button" class="theme-swatch" data-theme="classic" title="Marble Classic"></button>
                     <button type="button" class="theme-swatch" data-theme="dark" title="Dark Slate"></button>
+                </div>
+            </div>
+
+            <!-- LAN Multiplayer (LanBridge Wi-Fi P2P) Panel -->
+            <div class="lan-card" id="lan-card" style="display: none;">
+                <div class="history-header">
+                    <span>LAN Multiplayer</span>
+                    <span class="lan-health-pill" id="lan-health-pill">
+                        <span class="lan-health-dot lan-dot-idle" id="lan-health-dot"></span>
+                        <span id="lan-health-label">Offline</span>
+                    </span>
+                </div>
+                <div class="lan-body">
+                    <div class="lan-id-row">
+                        <span class="lan-id-label">Peer ID</span>
+                        <code id="lan-local-id" class="lan-id-code">—</code>
+                    </div>
+                    <div class="lan-notice" id="lan-notice" style="display: none;"></div>
+                    <div class="lan-undo-banner" id="lan-undo-banner" style="display: none;">
+                        <span id="lan-undo-banner-text">Undo requested</span>
+                        <div class="lan-undo-actions">
+                            <button type="button" id="btn-lan-undo-accept" class="mini-btn">Allow</button>
+                            <button type="button" id="btn-lan-undo-decline" class="mini-btn">Deny</button>
+                        </div>
+                    </div>
+                    <div class="lan-action-row">
+                        <button type="button" id="btn-lan-open-modal" class="play-from-here-btn lan-connect-btn">Connect / QR</button>
+                        <button type="button" id="btn-lan-disconnect" class="editor-tool-btn" disabled>Leave</button>
+                    </div>
+                    <div class="lan-peers-list" id="lan-peers-list"></div>
+                    <div class="lan-match-row">
+                        <button type="button" id="btn-lan-new-white" class="editor-tool-btn" disabled>White</button>
+                        <button type="button" id="btn-lan-new-black" class="editor-tool-btn" disabled>Black</button>
+                        <button type="button" id="btn-lan-new-random" class="editor-tool-btn" disabled>Random</button>
+                    </div>
+                    <div class="lan-keepalive-row">
+                        <button type="button" id="btn-lan-wakelock" class="mini-btn" title="Keep screen awake while connected">Wake Lock</button>
+                        <button type="button" id="btn-lan-audio" class="mini-btn" title="Optional silent looping audio keep-alive for mobile browsers">Keep Audio</button>
+                        <button type="button" id="btn-lan-pip" class="mini-btn" title="Open manual Picture-in-Picture status miniplayer">PiP</button>
+                    </div>
+                    <div class="lan-chat-box">
+                        <div class="lan-chat-log" id="lan-chat-log"></div>
+                        <form class="lan-chat-form" id="lan-chat-form">
+                            <input type="text" id="input-lan-chat" class="lan-chat-input" placeholder="Chat on LAN..." maxlength="300" autocomplete="off" />
+                            <button type="submit" class="mini-btn">Send</button>
+                        </form>
+                    </div>
+                    <div class="lan-file-box">
+                        <div class="lan-file-header">
+                            <span>Shared Files</span>
+                            <button type="button" id="btn-lan-send-file" class="mini-btn">Send File</button>
+                            <input type="file" id="input-lan-file" style="display: none;" />
+                        </div>
+                        <div class="lan-files-list" id="lan-files-list"></div>
+                    </div>
                 </div>
             </div>
 
@@ -410,7 +466,77 @@
         </div>
     </div>
 
+    <!-- LanBridge Local Wi-Fi P2P Modal -->
+    <div id="modal-lan-bridge" class="modal-overlay" style="display: none;">
+        <div class="modal-card modal-wide lan-modal-card">
+            <h3 class="modal-title">LanBridge · Local Wi-Fi P2P</h3>
+            <p class="modal-subtitle">Direct equal-peer WebRTC (no STUN/TURN relays). Both devices stay on your local Wi-Fi network.</p>
+
+            <div class="lan-modal-row">
+                <label class="modal-field-label" for="input-lan-name">Your Display Name</label>
+                <input type="text" id="input-lan-name" class="modal-text-input" maxlength="28" placeholder="Player name" />
+            </div>
+
+            <div id="lan-modal-status" class="lan-modal-status tone-info">Choose Create Offer QR on Device 1, or scan/paste the Offer on Device 2.</div>
+
+            <!-- Generated QR Display (shared by Offer & Answer steps) -->
+            <div id="lan-qr-display-section" class="lan-qr-display" style="display: none;">
+                <div class="lan-qr-meta" id="lan-qr-meta">QR Ready</div>
+                <div class="lan-qr-container" id="lan-qr-container"></div>
+                <textarea id="input-lan-generated-code" class="modal-textarea lan-code-box" rows="2" readonly></textarea>
+                <button type="button" id="btn-lan-copy-code" class="mini-btn lan-full-btn">Copy Payload Code</button>
+            </div>
+
+            <!-- Live Camera QR Scanner -->
+            <div id="lan-scanner-box" class="lan-scanner-box" style="display: none;">
+                <video id="lan-scanner-video" class="lan-scanner-video" playsinline muted></video>
+                <button type="button" id="btn-lan-stop-scan" class="mini-btn lan-full-btn">Stop Camera Scanner</button>
+            </div>
+
+            <div class="lan-steps-grid">
+                <div class="lan-step-card">
+                    <div class="lan-step-title">Step 1 · Device 1 (Initiate)</div>
+                    <button type="button" id="btn-lan-create-offer" class="modal-btn apply lan-full-btn">Create Offer QR</button>
+                </div>
+
+                <div class="lan-step-card">
+                    <div class="lan-step-title">Step 2 · Device 2 (Join Offer)</div>
+                    <div class="lan-scan-row">
+                        <button type="button" id="btn-lan-scan-offer" class="mini-btn">Scan QR</button>
+                        <button type="button" id="btn-lan-upload-offer" class="mini-btn">Upload QR</button>
+                        <input type="file" id="input-lan-upload-offer" accept="image/*" style="display: none;" />
+                    </div>
+                    <textarea id="input-lan-paste-offer" class="modal-textarea lan-code-box" rows="2" placeholder="Paste LB1:Z:... or LB1:R:... Offer code"></textarea>
+                    <button type="button" id="btn-lan-apply-offer" class="modal-btn cancel lan-full-btn">Accept Offer &amp; Generate Answer</button>
+                </div>
+
+                <div class="lan-step-card">
+                    <div class="lan-step-title">Step 3 · Device 1 (Apply Answer)</div>
+                    <div class="lan-scan-row">
+                        <button type="button" id="btn-lan-scan-answer" class="mini-btn">Scan QR</button>
+                        <button type="button" id="btn-lan-upload-answer" class="mini-btn">Upload QR</button>
+                        <input type="file" id="input-lan-upload-answer" accept="image/*" style="display: none;" />
+                    </div>
+                    <textarea id="input-lan-paste-answer" class="modal-textarea lan-code-box" rows="2" placeholder="Paste LB1:Z:... or LB1:R:... Answer code"></textarea>
+                    <button type="button" id="btn-lan-apply-answer" class="modal-btn apply lan-full-btn">Complete Handshake</button>
+                </div>
+            </div>
+
+            <div class="lan-pairings-section">
+                <div class="modal-field-label">Saved Pairings (Auto-Reconnect)</div>
+                <div id="lan-saved-pairings" class="lan-saved-pairings"></div>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" id="btn-lan-modal-close" class="modal-btn cancel">Close</button>
+            </div>
+        </div>
+    </div>
+
     <script src="./ort.min.js"></script>
+    <script src="./vendor/pako.min.js"></script>
+    <script src="./vendor/qrcode.js"></script>
+    <script src="./vendor/jsQR.js"></script>
     <script type="module" src="./main.js"></script>
 </body>
 

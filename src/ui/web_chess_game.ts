@@ -34,6 +34,8 @@ import {
 } from "./hud_renderer.js";
 import { FreeformEditor, EditorTool } from "./freeform_editor.js";
 import { bindDOMControls } from "./dom_controls.js";
+import { LanController } from "./lan_controller.js";
+import { LanPanelUI } from "./lan_panel.js";
 
 export { MoveQuality, MoveQualityRecord };
 
@@ -72,6 +74,8 @@ export class WebChessGame {
     public pendingPromotionPrevEval: number | undefined = undefined;
     public themeAnimTimeout: ReturnType<typeof setTimeout> | null = null;
     public puzzleController: PuzzleController;
+    public lanController: LanController;
+    public lanPanel: LanPanelUI;
 
     constructor(boardContainer: HTMLElement) {
         this.boardContainer = boardContainer;
@@ -80,6 +84,7 @@ export class WebChessGame {
         this.game = new ChessGame();
         this.freeformEditor = new FreeformEditor(this);
         this.puzzleController = new PuzzleController(this);
+        this.lanController = new LanController(this);
 
         this.boardElement = new BoardElement(this, this.boardContainer, this.game);
         this.secondaryBoardContainer = document.getElementById("board-container-secondary");
@@ -93,6 +98,7 @@ export class WebChessGame {
         this.setTheme(loadSavedTheme(), false);
         this.setupClockHandlers();
         bindDOMControls(this);
+        this.lanPanel = new LanPanelUI(this);
 
         if (!this.tryRestoreAutoSavedGame()) {
             this.refresh();
@@ -390,7 +396,7 @@ export class WebChessGame {
     }
 
     public isAITurn(): boolean {
-        if (this.gameMode === "freeform" || this.puzzleController.activePuzzle) return false;
+        if (this.gameMode === "freeform" || this.gameMode === "lan_multiplayer" || this.puzzleController.activePuzzle) return false;
         if (this.game.state !== "ongoing" || this.aiThinking) return true;
         if (this.gameMode === "bot_vs_bot") return !this.botVsBotPaused;
         const turn = this.game.getTurnPlayer();
@@ -408,6 +414,14 @@ export class WebChessGame {
     }
 
     public newGame(): void {
+        if (this.gameMode === "lan_multiplayer" && !this.lanController.isApplyingRemote) {
+            if (this.lanController.getPrimaryPeer()) {
+                this.lanController.startNewLanMatch(this.lanController.getLocalSeat() === "b" ? "b" : "w");
+                return;
+            }
+            this.lanPanel.openModal();
+            return;
+        }
         this.cancelPendingAI();
         this.game = new ChessGame();
         this.boardElement.game = this.game;
@@ -507,6 +521,10 @@ export class WebChessGame {
 
     public undo(): void {
         if (this.undoStack.length === 0) return;
+        if (this.gameMode === "lan_multiplayer" && !this.lanController.isApplyingRemote) {
+            this.lanController.sendUndoRequest();
+            return;
+        }
         this.cancelPendingAI();
         this.viewingPly = null;
         this.endCardDismissed = false;
@@ -633,6 +651,11 @@ export class WebChessGame {
     public offerDraw(): void {
         if (this.game.state !== "ongoing" || this.aiThinking) return;
 
+        if (this.gameMode === "lan_multiplayer") {
+            this.lanController.sendDrawOffer();
+            return;
+        }
+
         if (this.gameMode === "pass_and_play") {
             const currentTurn = this.game.getTurnPlayer();
             const offeringPlayer = currentTurn === "w" ? "White" : "Black";
@@ -661,6 +684,9 @@ export class WebChessGame {
     }
 
     public acceptDraw(): void {
+        if (this.gameMode === "lan_multiplayer" && !this.lanController.isApplyingRemote) {
+            this.lanController.sendDrawResponse(true);
+        }
         this.game.state = "draw_agreement";
         this.clock.pause();
         this.soundManager.playGameEnd();
@@ -671,6 +697,9 @@ export class WebChessGame {
     }
 
     public declineDraw(): void {
+        if (this.gameMode === "lan_multiplayer" && !this.lanController.isApplyingRemote) {
+            this.lanController.sendDrawResponse(false);
+        }
         const statusEl = document.getElementById("status-bar");
         if (statusEl) {
             statusEl.innerText = "Draw offer declined. Game continues!";
@@ -681,6 +710,9 @@ export class WebChessGame {
 
     public resignGame(): void {
         if (this.game.state !== "ongoing") return;
+        if (this.gameMode === "lan_multiplayer" && !this.lanController.isApplyingRemote) {
+            this.lanController.sendResign();
+        }
 
         const turn = this.game.getTurnPlayer();
         const winner = turn === "w" ? "Black" : "White";
@@ -702,6 +734,9 @@ export class WebChessGame {
     public processSelection(position: BoardPosition): void {
         if (this.gameMode === "freeform") {
             this.handleEditorSelection(position);
+            return;
+        }
+        if (this.gameMode === "lan_multiplayer" && !this.lanController.isLocalTurn()) {
             return;
         }
         if (this.isAITurn() || this.game.state === "promotion") return;
@@ -742,6 +777,12 @@ export class WebChessGame {
                 return;
             }
             this.afterCompletedMove(prevEval, false);
+            if (this.gameMode === "lan_multiplayer") {
+                const lm = this.game.lastMoves[0];
+                if (lm) {
+                    this.lanController.broadcastLocalMove(lm.from, lm.to);
+                }
+            }
         }
 
         this.refresh();
@@ -891,6 +932,12 @@ export class WebChessGame {
             return;
         }
         this.afterCompletedMove(prevEval, true);
+        if (this.gameMode === "lan_multiplayer") {
+            const lm = this.game.lastMoves[0];
+            if (lm) {
+                this.lanController.broadcastLocalMove(lm.from, lm.to, lm.piece?.name || "Queen");
+            }
+        }
         this.refresh();
         this.triggerAIMove();
     }
@@ -952,7 +999,14 @@ export class WebChessGame {
             this.aiDifficulty,
             this.boardElement.isFlipped,
             this.whiteBotDifficulty,
-            this.blackBotDifficulty
+            this.blackBotDifficulty,
+            this.gameMode === "lan_multiplayer"
+                ? {
+                    myName: this.lanController.bridge.profile.displayName,
+                    opponentName: this.lanController.getOpponentName(),
+                    seat: this.lanController.getLocalSeat(),
+                }
+                : undefined
         );
     }
 
@@ -970,7 +1024,8 @@ export class WebChessGame {
             totalPlies: this.getTotalPlies(),
             editorTool: this.freeformEditor.tool,
             editorPalettePiece: this.freeformEditor.palettePiece,
-            hasEditorSelection: this.freeformEditor.selectedSquare !== null
+            hasEditorSelection: this.freeformEditor.selectedSquare !== null,
+            lanStatusText: this.gameMode === "lan_multiplayer" ? this.lanController.getTurnStatusText() : null
         });
     }
 

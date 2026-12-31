@@ -1942,3 +1942,385 @@ body[data-theme="dark"] { background-color: #111214; --ambient-glow: rgba(95, 10
     color: #ffffff;
 }
 
+/* ==========================================================================
+   LANBRIDGE LOCAL WI-FI P2P MULTIPLAYER
+   ========================================================================== */
+.lan-card {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    background-color: #161513;
+    border-radius: 6px;
+    border: 1px solid rgba(129, 182, 76, 0.28);
+    overflow: hidden;
+}
+
+.lan-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px;
+}
+
+.lan-health-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    color: #d6d4d0;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.lan-health-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+.lan-dot-idle { background-color: #6a6763; }
+.lan-dot-ok { background-color: #81b64c; box-shadow: 0 0 6px rgba(129, 182, 76, 0.7); }
+.lan-dot-warn { background-color: #e6a23c; box-shadow: 0 0 6px rgba(230, 162, 60, 0.6); }
+.lan-dot-bad { background-color: #e05347; box-shadow: 0 0 6px rgba(224, 83, 71, 0.6); }
+
+.lan-id-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: #9e9c97;
+}
+
+.lan-id-code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #d6d4d0;
+    background: #23211d;
+    padding: 2px 6px;
+    border-radius: 3px;
+}
+
+.lan-notice,
+.lan-modal-status {
+    width: 100%;
+    font-size: 11px;
+    line-height: 1.35;
+    padding: 6px 8px;
+    border-radius: 4px;
+    text-align: left;
+    background: #1f1d19;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #d6d4d0;
+}
+
+.lan-notice.tone-ok,
+.lan-modal-status.tone-ok { border-color: rgba(129, 182, 76, 0.5); color: #b9e38c; }
+.lan-notice.tone-warn,
+.lan-modal-status.tone-warn { border-color: rgba(230, 162, 60, 0.5); color: #f6cf8a; }
+.lan-notice.tone-error,
+.lan-modal-status.tone-error { border-color: rgba(224, 83, 71, 0.55); color: #ff9c94; }
+
+.lan-undo-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 8px;
+    background: #2a2417;
+    border: 1px solid rgba(230, 162, 60, 0.45);
+    border-radius: 4px;
+    font-size: 11px;
+    color: #f6cf8a;
+}
+
+.lan-undo-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.lan-action-row {
+    display: grid;
+    grid-template-columns: 1.6fr 0.8fr;
+    gap: 6px;
+    align-items: center;
+}
+
+.lan-connect-btn {
+    margin-top: 0;
+    min-height: 34px;
+    font-size: 11px;
+}
+
+.lan-match-row,
+.lan-keepalive-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+}
+
+.lan-keepalive-row .mini-btn.active-btn {
+    background-color: #222b1b;
+    border-color: #81b64c;
+    color: #a3d96c;
+}
+
+.lan-peers-list,
+.lan-files-list,
+.lan-saved-pairings {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+}
+
+.lan-peer-row,
+.lan-file-row,
+.lan-pairing-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    background: #201e1a;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 4px;
+    font-size: 11px;
+    color: #e4e2de;
+}
+
+.lan-peer-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.lan-peer-name,
+.lan-file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lan-peer-meta,
+.lan-pairing-key {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: #9e9c97;
+    flex-shrink: 0;
+}
+
+.lan-empty-hint {
+    font-size: 11px;
+    color: #7e7b76;
+    text-align: center;
+    padding: 4px;
+}
+
+.lan-chat-box,
+.lan-file-box {
+    background: #1c1a17;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 5px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.lan-chat-log {
+    max-height: 92px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    color: #d6d4d0;
+}
+
+.lan-chat-line strong {
+    color: #a3d96c;
+}
+
+.lan-chat-line.peer strong {
+    color: #7eb7f2;
+}
+
+.lan-chat-form {
+    display: flex;
+    gap: 5px;
+}
+
+.lan-chat-input {
+    flex: 1;
+    min-width: 0;
+    background: #141311;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 4px;
+    color: #ededed;
+    font-size: 11px;
+    padding: 4px 7px;
+    outline: none;
+}
+
+.lan-chat-input:focus {
+    border-color: #81b64c;
+}
+
+.lan-file-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #9e9c97;
+}
+
+/* LanBridge Modal */
+.lan-modal-card {
+    width: min(94vw, 500px);
+    gap: 8px;
+}
+
+.lan-modal-row {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.lan-qr-display {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 10px;
+    background: #141311;
+    border: 1px solid rgba(129, 182, 76, 0.35);
+    border-radius: 6px;
+}
+
+.lan-qr-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: #b9e38c;
+}
+
+.lan-qr-container {
+    width: min(240px, 65vw);
+    aspect-ratio: 1 / 1;
+    background: #ffffff;
+    border-radius: 6px;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.lan-qr-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.lan-qr-fallback {
+    font-size: 11px;
+    color: #333;
+    text-align: center;
+    padding: 12px;
+}
+
+.lan-code-box {
+    font-size: 10px;
+    word-break: break-all;
+}
+
+.lan-scanner-box {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: #111;
+    padding: 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.lan-scanner-video {
+    width: 100%;
+    max-height: 220px;
+    border-radius: 4px;
+    object-fit: cover;
+    background: #000;
+}
+
+.lan-steps-grid {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lan-step-card {
+    background: #161513;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.lan-step-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #e8f5da;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.lan-scan-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.lan-full-btn {
+    width: 100%;
+}
+
+.lan-pairings-section {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: left;
+}
+
+.lan-pairing-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    text-align: left;
+    min-width: 0;
+}
+
+.lan-pairing-name {
+    font-weight: 600;
+    color: #ededed;
+}
+
+.lan-pairing-actions {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+
